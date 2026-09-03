@@ -1,0 +1,59 @@
+Options -Indexes
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /
+
+    # Excluir carpetas de assets estáticos del rewrite
+    RewriteRule ^assets/ - [L]
+    RewriteRule ^uploads/ - [L]
+    RewriteRule ^icons/ - [L]
+
+    # Rutas API al router PHP - PRIMERO para evitar redirección 301 de directorio
+    RewriteRule ^api(/.*)?$ api/index.php [QSA,L,END]
+
+    # Dejar pasar archivos reales (NO directorios para evitar trailing slash redirect)
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    # Todo lo demás -> SPA React
+    RewriteRule ^ index.html [QSA,L]
+</IfModule>
+<IfModule mod_headers.c>
+    # Seguridad básica
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-XSS-Protection "1; mode=block"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    
+    # Eliminar headers que revelan información del servidor
+    Header always unset X-Powered-By
+    Header always unset Server
+    
+    # Cache control para assets estáticos
+    <FilesMatch "\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+    
+    # No cachear HTML ni API
+    <FilesMatch "\.(html|php)$">
+        Header set Cache-Control "no-cache, no-store, must-revalidate"
+        Header set Pragma "no-cache"
+    </FilesMatch>
+</IfModule>
+
+# Bloquear acceso a archivos sensibles
+<FilesMatch "\.(sql|env|log|bak|backup|sh|py|json)$">
+    Order Allow,Deny
+    Deny from all
+</FilesMatch>
+
+# Permitir manifest.json y sw.js
+<Files "manifest.json">
+    Order Allow,Deny
+    Allow from all
+</Files>
+<Files "sw.js">
+    Order Allow,Deny
+    Allow from all
+</Files>
