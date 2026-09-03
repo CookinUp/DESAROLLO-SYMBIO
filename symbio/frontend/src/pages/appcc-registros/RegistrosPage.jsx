@@ -216,7 +216,13 @@ export default function RegistrosPage() {
                     </div>
                     <div className="flex items-center gap-3 text-xs text-gray-500 mt-0.5 flex-wrap">
                       <span>{new Date(r.fecha).toLocaleDateString('es-ES')} {r.hora ? r.hora.slice(0,5) : ''}</span>
-                      {r.temperatura !== null && <span>🌡️ {r.temperatura}°C</span>}
+                      {r.temperatura !== null && (() => {
+                        const tipo = eq?.tipo || ''
+                        if (tipo === 'desinfeccion_verduras') return <span>🧪 {r.temperatura} ppm</span>
+                        if (tipo === 'agua_cloro' || tipo === 'agua') return <span>💧 {r.valor_numerico ?? r.temperatura} mg/L</span>
+                        if (tipo === 'produccion') return null // se muestra en observaciones
+                        return <span>🌡️ {r.temperatura}°C</span>
+                      })()}
                       {r.valor_numerico !== null && <span>📊 {r.valor_numerico}</span>}
                       {r.codigo_equipo && <span>📍 {r.codigo_equipo}</span>}
                       {r.producto_limpieza && <span>🧴 {r.producto_limpieza}</span>}
