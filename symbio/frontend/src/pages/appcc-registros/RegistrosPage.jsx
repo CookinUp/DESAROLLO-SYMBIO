@@ -22,6 +22,8 @@ export default function RegistrosPage() {
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(null)
   const [form, setForm] = useState({})
+  const [mpRows, setMpRows] = useState([{ materia: '', proveedor: '', lote: '', cantidad: '' }])
+  const [pccRows, setPccRows] = useState([{ hora: '', etapa: '', parametro: '', limite: '', valor: '', conforme: '' }])
   const [saving, setSaving] = useState(false)
   const [filterEquipo, setFilterEquipo] = useState(equipoIdParam || '')
   const [filterFecha, setFilterFecha] = useState(new Date().toISOString().split('T')[0])
@@ -92,8 +94,11 @@ export default function RegistrosPage() {
       fecha: new Date().toISOString().split('T')[0],
       hora: new Date().toTimeString().slice(0,5),
       estado: 'correcto',
-      temperatura: eq?.temperatura_min ?? '',
+      // Para abatidor y congeladores: no inicializar temperatura
+    temperatura: ['abatidor','camara_congelacion'].includes(eq?.tipo) ? '' : (eq?.temperatura_min ?? ''),
     })
+    setMpRows([{ materia: '', proveedor: '', lote: '', cantidad: '' }])
+    setPccRows([{ hora: '', etapa: '', parametro: '', limite: '', valor: '', conforme: '' }])
     setModal('create')
   }
 
@@ -101,14 +106,27 @@ export default function RegistrosPage() {
     if (!form.equipoId) { toast.error('Selecciona un equipo'); return }
     setSaving(true)
     try {
+      // Serializar filas dinámicas de producción
+      const eq = equipos.find(e => e.id == form.equipoId)
+      let tempVal = form.temperatura
+      let numVal = form.valorNumerico
+      if (eq?.tipo === 'produccion') {
+        const mpFilled = mpRows.filter(r => r.materia || r.lote || r.cantidad)
+        const pccFilled = pccRows.filter(r => r.etapa || r.valor)
+        if (mpFilled.length > 0) {
+          tempVal = mpFilled.map(r => [r.materia, r.proveedor, r.lote, r.cantidad].filter(Boolean).join(' | ')).join('\n')
+        }
+        if (pccFilled.length > 0) {
+          numVal = pccFilled.map(r => [r.hora, r.etapa, r.parametro, r.limite, r.valor, r.conforme].filter(Boolean).join(' | ')).join('\n')
+        }
+      }
       await api.post('/appcc-registros/registros', { 
-        ...form, 
+        ...form,
+        temperatura: tempVal,
+        valorNumerico: numVal,
         productoLimpieza: form.productoLimpieza || null, 
         metodoLimpieza: form.metodoLimpieza || null, 
         verificadoPor: form.verificadoPor || null,
-        // Para anisakis y desinfeccion_verduras: superficieZona = especie/productos
-        // Para cámaras: codigoEquipo = turno (mañana/tarde/noche)
-        // Para limpieza: codigoEquipo = superficie/zona
         codigoEquipo: form.codigoEquipo || form.superficieZona || null
       })
       toast.success('Registro guardado')
@@ -174,7 +192,17 @@ export default function RegistrosPage() {
             {registros.map(r => {
               const est = ESTADO_CONFIG[r.estado] || ESTADO_CONFIG.correcto
               const eq = equipos.find(e => e.id === r.equipo_id)
-              const tempOk = eq && r.temperatura !== null ? (r.temperatura >= (eq.temperatura_min ?? -999) && r.temperatura <= (eq.temperatura_max ?? 999)) : true
+              const tempOk = (() => {
+                if (!eq || r.temperatura === null) return true
+                const t = parseFloat(r.temperatura)
+                const tipo = eq.tipo || ''
+                // Para congeladores: correcto si temp <= temperatura_max (cuanto más frío mejor)
+                if (tipo === 'camara_congelacion') return t <= parseFloat(eq.temperatura_max ?? -18)
+                // Para abatidor: no validar temperatura genérica (tiene su propio formulario)
+                if (tipo === 'abatidor') return true
+                // Para el resto: validar rango normal
+                return t >= (eq.temperatura_min ?? -999) && t <= (eq.temperatura_max ?? 999)
+              })()
               return (
                 <div key={r.id} className={`card flex items-center gap-3 p-3 ${r.estado === 'incidencia' ? 'border-red-200 bg-red-50' : ''}`}>
                   <div className="flex-shrink-0">
@@ -257,7 +285,7 @@ export default function RegistrosPage() {
       {/* Modal nuevo registro */}
       {modal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-start justify-center p-0 sm:p-4 overflow-y-auto" onClick={() => setModal(null)}>
-          <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-symbio-lg w-full sm:max-w-md sm:my-4" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-symbio-lg w-full sm:max-w-2xl lg:max-w-3xl sm:my-4" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between p-5 border-b">
               <h3 className="font-bold text-lg">Nuevo registro de control</h3>
               <button type="button" onClick={() => setModal(null)} className="text-gray-400 hover:text-red-500">✕</button>
@@ -266,7 +294,9 @@ export default function RegistrosPage() {
               <div><label className="label">Equipo *</label>
                 <select value={form.equipoId||''} onChange={e => {
                   const eq = equipos.find(x => x.id == e.target.value)
-                  setForm(f => ({ ...f, equipoId: e.target.value, temperatura: eq?.temperatura_min ?? '' }))
+                  // Para abatidor y congeladores: no inicializar temperatura (el usuario la introduce manualmente)
+                  const initTemp = ['abatidor','camara_congelacion'].includes(eq?.tipo) ? '' : (eq?.temperatura_min ?? '')
+                  setForm(f => ({ ...f, equipoId: e.target.value, temperatura: initTemp }))
                 }} className="input-field">
                   <option value="">Seleccionar equipo...</option>
                   {equipos.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
@@ -294,6 +324,8 @@ export default function RegistrosPage() {
                   personal: { color: 'bg-pink-50 border-pink-200 text-pink-800', icon: '👤', titulo: 'Formación del personal', lineas: ['✅ Registrar fecha, contenido y asistentes', '✅ Firma del formador obligatoria', '✅ Conservar certificados de formación', '📋 Reglamento CE 852/2004 Art.4'] },
                   anisakis: { color: 'bg-blue-50 border-blue-200 text-blue-800', icon: '🐟', titulo: 'Control de Anisakis', lineas: ['✅ Temperatura: ≤ -20°C durante mínimo 24h', '✅ Congelador doméstico: -20°C durante 7 días', '⚠️ Obligatorio: pescado azul crudo/marinado, cefalópodos, salmón', '❌ Sin tratamiento: NO servir crudo', '📋 RD 1420/2006 y Reglamento CE 853/2004'] },
                   desinfeccion_verduras: { color: 'bg-green-50 border-green-200 text-green-800', icon: '🥬', titulo: 'Desinfección de Verduras', lineas: ['✅ LAVADO: agua corriente abundante', '✅ DESINFECCIÓN: lejía alimentaria >70ppm (5ml/1L agua, >5 min)', '✅ ACLARADO: agua hasta ausencia de olor a cloro', '📋 RD 3484/2000 - Archivar 2 años'] },
+                  trazabilidad: { color: 'bg-slate-50 border-slate-200 text-slate-800', icon: '📋', titulo: 'Trazabilidad', lineas: ['✅ Registrar: producto, proveedor, lote y temperatura', '✅ Refrigerados: ≤ 5°C | Congelados: ≤ -18°C', '✅ Foto de etiqueta/albarán recomendada', '❌ No conforme: rechazar y registrar incidencia', '📋 Reglamento CE 178/2002 - Archivar 5 años'] },
+                  produccion: { color: 'bg-violet-50 border-violet-200 text-violet-800', icon: '🏭', titulo: 'Control de Producción', lineas: ['✅ Registrar lote final y materias primas utilizadas', '✅ Controlar PCC durante el proceso', '✅ Registrar cantidad fabricada y fecha caducidad', '❌ Incidencia: retener producto y registrar acción correctora', '📋 Reglamento CE 852/2004 - Archivar 2 años'] },
                 }
                 const ref = limites[tipo]
                 // Si no hay referencia específica pero el equipo tiene temperaturas, mostrar esas
@@ -312,26 +344,27 @@ export default function RegistrosPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="label">Fecha</label><input type="date" value={form.fecha||''} onChange={e=>setForm(f=>({...f,fecha:e.target.value}))} className="input-field" /></div>
                 <div><label className="label">Hora</label><input type="time" value={form.hora||''} onChange={e=>setForm(f=>({...f,hora:e.target.value}))} className="input-field" /></div>
-                {/* Selector turno para cámaras */}
-                {['camara_refrigerada','camara_congelacion','abatidor'].includes(equipos.find(e => e.id == form.equipoId)?.tipo) && (
-                  <div><label className="label">Turno</label>
-                    <select value={form.codigoEquipo||''} onChange={e=>setForm(f=>({...f,codigoEquipo:e.target.value}))} className="input-field">
-                      <option value="">Seleccionar turno...</option>
-                      <option value="Mañana">🌅 Mañana</option>
-                      <option value="Tarde">🌆 Tarde</option>
-                      <option value="Noche">🌙 Noche</option>
-                    </select>
-                  </div>
-                )}
-                {/* Campos específicos para abatidor */}
-                {equipos.find(e => e.id == form.equipoId)?.tipo === 'abatidor' && (
+              </div>
+              {/* Selector turno para cámaras - FUERA del grid */}
+              {['camara_refrigerada','camara_congelacion','abatidor'].includes(equipos.find(e => e.id == form.equipoId)?.tipo) && (
+                <div><label className="label">Turno</label>
+                  <select value={form.codigoEquipo||''} onChange={e=>setForm(f=>({...f,codigoEquipo:e.target.value}))} className="input-field">
+                    <option value="">Seleccionar turno...</option>
+                    <option value="Mañana">🌅 Mañana</option>
+                    <option value="Tarde">🌆 Tarde</option>
+                    <option value="Noche">🌙 Noche</option>
+                  </select>
+                </div>
+              )}
+              {/* Campos específicos para abatidor - FUERA del grid */}
+              {equipos.find(e => e.id == form.equipoId)?.tipo === 'abatidor' && (
                   <div className="space-y-2 p-3 bg-cyan-50 rounded-lg border border-cyan-200">
                     <p className="text-xs font-semibold text-cyan-800 uppercase tracking-wide">🌡️ Datos de abatimiento</p>
                     <div>
                       <label className="label text-xs">Producto abatido</label>
                       <input type="text" placeholder="Ej: Caldo de pollo, Crema de verduras..." value={form.superficieZona||''} onChange={e=>setForm(f=>({...f,superficieZona:e.target.value}))} className="input-field text-sm" />
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="label text-xs">Hora entrada</label>
                         <input type="time" value={form.productoLimpieza||''} onChange={e=>setForm(f=>({...f,productoLimpieza:e.target.value}))} className="input-field text-sm" />
@@ -341,7 +374,7 @@ export default function RegistrosPage() {
                         <input type="time" value={form.metodoLimpieza||''} onChange={e=>setForm(f=>({...f,metodoLimpieza:e.target.value}))} className="input-field text-sm" />
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
                         <label className="label text-xs">Temp. entrada (°C)</label>
                         <input type="number" step="0.1" placeholder="Ej: 85" value={form.temperatura||''} onChange={e=>setForm(f=>({...f,temperatura:e.target.value}))} className="input-field text-sm" />
@@ -361,7 +394,6 @@ export default function RegistrosPage() {
                     </div>
                   </div>
                 )}
-              </div>
               {/* Formulario genérico - oculto para tipos con formulario específico */}
               {!['anisakis','desinfeccion_verduras'].includes(equipos.find(e => e.id == form.equipoId)?.tipo) && (<>
               <div><label className="label">Estado *</label>
@@ -628,6 +660,172 @@ export default function RegistrosPage() {
                 </div>
                 <div><label className="label">Observaciones / Incidencias</label><textarea value={form.observaciones||''} onChange={e=>setForm(f=>({...f,observaciones:e.target.value}))} rows={2} className="input-field resize-none" placeholder="Ej: Concentración ajustada, producto retirado..." /></div>
               </>)}
+
+              {/* FORMULARIO TRAZABILIDAD - CE 178/2002 */}
+              {equipos.find(e => e.id == form.equipoId)?.tipo === 'trazabilidad' && (
+                <div className="space-y-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                  <p className="text-xs font-semibold text-slate-800 uppercase tracking-wide">📋 Trazabilidad — CE 178/2002</p>
+                  <div className="text-xs bg-slate-100 rounded p-2 text-slate-700">
+                    ⚠️ Obligatorio: producto, proveedor, lote y temperatura. Archivar 5 años.
+                  </div>
+                  <div>
+                    <label className="label text-xs">Producto *</label>
+                    <input type="text" placeholder="Nombre del producto recibido" value={form.superficieZona||''} onChange={e=>setForm(f=>({...f,superficieZona:e.target.value}))} className="input-field text-sm" />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="label text-xs">Proveedor</label>
+                      <input type="text" placeholder="Nombre del proveedor" value={form.productoLimpieza||''} onChange={e=>setForm(f=>({...f,productoLimpieza:e.target.value}))} className="input-field text-sm" />
+                    </div>
+                    <div>
+                      <label className="label text-xs">Nº Albarán / Lote</label>
+                      <input type="text" placeholder="Ej: L-2026-001" value={form.metodoLimpieza||''} onChange={e=>setForm(f=>({...f,metodoLimpieza:e.target.value}))} className="input-field text-sm" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="label text-xs">Cantidad recibida</label>
+                      <input type="text" placeholder="Ej: 15 kg" value={form.codigoEquipo||''} onChange={e=>setForm(f=>({...f,codigoEquipo:e.target.value}))} className="input-field text-sm" />
+                    </div>
+                    <div>
+                      <label className="label text-xs">Temp. recepción (°C)</label>
+                      <input type="number" step="0.1" placeholder="Ej: 4" value={form.temperatura||''} onChange={e=>setForm(f=>({...f,temperatura:e.target.value}))} className={`input-field text-sm ${form.temperatura ? (parseFloat(form.temperatura) <= 5 ? 'border-green-400 bg-green-50' : 'border-red-400 bg-red-50') : ''}`} />
+                      {form.temperatura && <p className={`text-xs mt-1 font-medium ${parseFloat(form.temperatura) <= 5 ? 'text-green-600' : 'text-red-600'}`}>{parseFloat(form.temperatura) <= 5 ? '✅ Temp. correcta (≤ 5°C)' : '❌ Temp. fuera de rango'}</p>}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="label text-xs">Estado / Conformidad *</label>
+                    <select value={form.verificadoPor||''} onChange={e=>setForm(f=>({...f,verificadoPor:e.target.value}))} className="input-field text-sm">
+                      <option value="">Seleccionar...</option>
+                      <option value="Conforme — aceptado">✅ Conforme — aceptado</option>
+                      <option value="No conforme — rechazado">❌ No conforme — rechazado</option>
+                      <option value="Aceptado con reservas">⚠️ Aceptado con reservas</option>
+                    </select>
+                  </div>
+                  {/* Foto de etiqueta */}
+                  <div>
+                    <label className="label text-xs">📷 Foto etiqueta / albarán (recomendado)</label>
+                    <div className="flex gap-2">
+                      <label className="flex-1 cursor-pointer">
+                        <div className="border-2 border-dashed border-slate-300 rounded-lg p-3 text-center text-xs text-slate-500 hover:border-slate-400 transition-colors">
+                          {form.fotoEtiqueta ? <span className="text-green-600 font-medium">✅ Foto adjunta</span> : <span>📷 Tomar foto o seleccionar archivo</span>}
+                        </div>
+                        <input type="file" accept="image/*" capture="environment" className="hidden" onChange={e => {
+                          const file = e.target.files[0]
+                          if (file) {
+                            const reader = new FileReader()
+                            reader.onload = ev => setForm(f => ({...f, fotoEtiqueta: ev.target.result, observaciones: (f.observaciones || '') + ' [Foto etiqueta adjunta]'}))
+                            reader.readAsDataURL(file)
+                          }
+                        }} />
+                      </label>
+                      {form.fotoEtiqueta && <button type="button" onClick={() => setForm(f=>({...f,fotoEtiqueta:null}))} className="text-red-400 text-xs px-2">✕</button>}
+                    </div>
+                    {form.fotoEtiqueta && <img src={form.fotoEtiqueta} alt="Etiqueta" className="mt-2 rounded-lg max-h-32 object-contain border" />}
+                  </div>
+                </div>
+              )}
+
+              {/* FORMULARIO PRODUCCIÓN - CE 852/2004 */}
+              {equipos.find(e => e.id == form.equipoId)?.tipo === 'produccion' && (
+                <div className="space-y-3 p-3 bg-violet-50 rounded-lg border border-violet-200">
+                  <p className="text-xs font-semibold text-violet-800 uppercase tracking-wide">🏭 Control de Producción — CE 852/2004</p>
+                  <div className="text-xs bg-violet-100 rounded p-2 text-violet-700">
+                    ⚠️ Registrar lote final, materias primas y PCC. Archivar 2 años.
+                  </div>
+                  {/* Datos generales */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="label text-xs">Producto fabricado *</label>
+                      <input type="text" placeholder="Nombre del producto terminado" value={form.superficieZona||''} onChange={e=>setForm(f=>({...f,superficieZona:e.target.value}))} className="input-field text-sm" />
+                    </div>
+                    <div>
+                      <label className="label text-xs">Lote final asignado</label>
+                      <input type="text" placeholder="Ej: L-2026-001" value={form.codigoEquipo||''} onChange={e=>setForm(f=>({...f,codigoEquipo:e.target.value}))} className="input-field text-sm" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div>
+                      <label className="label text-xs">Cantidad fabricada</label>
+                      <input type="text" placeholder="Ej: 50 kg" value={form.productoLimpieza||''} onChange={e=>setForm(f=>({...f,productoLimpieza:e.target.value}))} className="input-field text-sm" />
+                    </div>
+                    <div>
+                      <label className="label text-xs">Fecha caducidad</label>
+                      <input type="date" value={form.metodoLimpieza||''} onChange={e=>setForm(f=>({...f,metodoLimpieza:e.target.value}))} className="input-field text-sm" />
+                    </div>
+                    <div>
+                      <label className="label text-xs">Turno</label>
+                      <select value={form.verificadoPor||''} onChange={e=>setForm(f=>({...f,verificadoPor:e.target.value}))} className="input-field text-sm">
+                        <option value="">Seleccionar...</option>
+                        <option value="Mañana">🌅 Mañana</option>
+                        <option value="Tarde">🌆 Tarde</option>
+                        <option value="Noche">🌙 Noche</option>
+                      </select>
+                    </div>
+                  </div>
+                  {/* Trazabilidad materias primas - tabla dinámica */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="label text-xs mb-0">Materias primas / Ingredientes / Envases (con lote)</label>
+                      <button type="button" onClick={() => setMpRows(r => [...r, { materia: '', proveedor: '', lote: '', cantidad: '' }])} className="text-xs text-violet-700 font-semibold hover:text-violet-900 flex items-center gap-1">+ Añadir fila</button>
+                    </div>
+                    <div className="space-y-1">
+                      {/* Cabecera */}
+                      <div className="hidden sm:grid grid-cols-12 gap-1 text-xs font-semibold text-gray-500 px-1">
+                        <span className="col-span-4">Materia prima / Ingrediente</span>
+                        <span className="col-span-3">Proveedor</span>
+                        <span className="col-span-2">Lote</span>
+                        <span className="col-span-2">Cantidad</span>
+                        <span className="col-span-1"></span>
+                      </div>
+                      {mpRows.map((row, i) => (
+                        <div key={i} className="grid grid-cols-2 sm:grid-cols-12 gap-1 items-center">
+                          <input className="col-span-2 sm:col-span-4 input-field text-xs py-1.5" placeholder="Materia prima / ingrediente" value={row.materia} onChange={e => setMpRows(r => r.map((x,j) => j===i ? {...x, materia: e.target.value} : x))} />
+                          <input className="col-span-1 sm:col-span-3 input-field text-xs py-1.5" placeholder="Proveedor" value={row.proveedor} onChange={e => setMpRows(r => r.map((x,j) => j===i ? {...x, proveedor: e.target.value} : x))} />
+                          <input className="col-span-1 sm:col-span-2 input-field text-xs py-1.5" placeholder="Lote" value={row.lote} onChange={e => setMpRows(r => r.map((x,j) => j===i ? {...x, lote: e.target.value} : x))} />
+                          <input className="col-span-1 sm:col-span-2 input-field text-xs py-1.5" placeholder="Cantidad" value={row.cantidad} onChange={e => setMpRows(r => r.map((x,j) => j===i ? {...x, cantidad: e.target.value} : x))} />
+                          <button type="button" onClick={() => setMpRows(r => r.length > 1 ? r.filter((_,j) => j!==i) : r)} className="col-span-1 text-red-400 hover:text-red-600 text-xs font-bold text-center">✕</button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  {/* Control de proceso y PCC - tabla dinámica */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="label text-xs mb-0">Control de proceso y PCC (Puntos Críticos de Control)</label>
+                      <button type="button" onClick={() => setPccRows(r => [...r, { hora: '', etapa: '', parametro: '', limite: '', valor: '', conforme: '' }])} className="text-xs text-violet-700 font-semibold hover:text-violet-900 flex items-center gap-1">+ Añadir fila</button>
+                    </div>
+                    <div className="space-y-1">
+                      {/* Cabecera */}
+                      <div className="hidden sm:grid grid-cols-12 gap-1 text-xs font-semibold text-gray-500 px-1">
+                        <span className="col-span-1">Hora</span>
+                        <span className="col-span-2">Etapa</span>
+                        <span className="col-span-2">Parámetro</span>
+                        <span className="col-span-2">Límite crítico</span>
+                        <span className="col-span-2">Valor medido</span>
+                        <span className="col-span-2">¿Conforme?</span>
+                        <span className="col-span-1"></span>
+                      </div>
+                      {pccRows.map((row, i) => (
+                        <div key={i} className="grid grid-cols-2 sm:grid-cols-12 gap-1 items-center">
+                          <input className="col-span-1 sm:col-span-1 input-field text-xs py-1.5" placeholder="Hora" type="time" value={row.hora} onChange={e => setPccRows(r => r.map((x,j) => j===i ? {...x, hora: e.target.value} : x))} />
+                          <input className="col-span-1 sm:col-span-2 input-field text-xs py-1.5" placeholder="Etapa" value={row.etapa} onChange={e => setPccRows(r => r.map((x,j) => j===i ? {...x, etapa: e.target.value} : x))} />
+                          <input className="col-span-1 sm:col-span-2 input-field text-xs py-1.5" placeholder="Parámetro" value={row.parametro} onChange={e => setPccRows(r => r.map((x,j) => j===i ? {...x, parametro: e.target.value} : x))} />
+                          <input className="col-span-1 sm:col-span-2 input-field text-xs py-1.5" placeholder="Límite" value={row.limite} onChange={e => setPccRows(r => r.map((x,j) => j===i ? {...x, limite: e.target.value} : x))} />
+                          <input className="col-span-1 sm:col-span-2 input-field text-xs py-1.5" placeholder="Valor" value={row.valor} onChange={e => setPccRows(r => r.map((x,j) => j===i ? {...x, valor: e.target.value} : x))} />
+                          <select className="col-span-1 sm:col-span-2 input-field text-xs py-1.5" value={row.conforme} onChange={e => setPccRows(r => r.map((x,j) => j===i ? {...x, conforme: e.target.value} : x))}>
+                            <option value="">¿Conforme?</option>
+                            <option value="✅ Sí">✅ Sí</option>
+                            <option value="❌ No">❌ No</option>
+                            <option value="N/A">N/A</option>
+                          </select>
+                          <button type="button" onClick={() => setPccRows(r => r.length > 1 ? r.filter((_,j) => j!==i) : r)} className="col-span-1 text-red-400 hover:text-red-600 text-xs font-bold text-center">✕</button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* FORMULARIO LAVAVAJILLAS */}
               {equipos.find(e => e.id == form.equipoId)?.tipo === 'lavavajillas' && (() => {

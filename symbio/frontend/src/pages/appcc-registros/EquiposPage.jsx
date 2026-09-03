@@ -27,6 +27,8 @@ const TIPOS = {
   otro: { label: 'Otro', color: 'bg-gray-100 text-gray-700', icon: '📌' },
   anisakis: { label: 'Control Anisakis', color: 'bg-blue-100 text-blue-700', icon: '🐟' },
   desinfeccion_verduras: { label: 'Desinfección Verduras', color: 'bg-green-100 text-green-700', icon: '🥬' },
+  trazabilidad: { label: 'Trazabilidad', color: 'bg-slate-100 text-slate-700', icon: '📋' },
+  produccion: { label: 'Control Producción', color: 'bg-violet-100 text-violet-700', icon: '🏭' },
 }
 
 const PERIODICIDADES = ['diaria','semanal','quincenal','mensual','trimestral','anual','a_demanda']
