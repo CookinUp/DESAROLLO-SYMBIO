@@ -19,6 +19,7 @@ import FichasTecnicasPage from './pages/recipes/FichasTecnicasPage'
 import CalculadoraRecetasPage from './pages/recipes/CalculadoraRecetasPage'
 import AlbaranPage from './pages/ingredients/AlbaranPage'
 import CartasPage from './pages/cartas/CartasPage'
+import ChatPage from './pages/chat/ChatPage'
 import MenusPage from './pages/menus/MenusPage'
 import OperativasPage from './pages/operativas/OperativasPage'
 import InventarioPage from './pages/operativas/InventarioPage'
@@ -71,6 +72,7 @@ export default function App() {
         <Route path="calculadora" element={<CalculadoraRecetasPage />} />
         <Route path="albaran" element={<AlbaranPage />} />
         <Route path="cartas" element={<CartasPage />} />
+        <Route path="chat" element={<ChatPage />} />
         <Route path="menus" element={<MenusPage />} />
         <Route path="operativas" element={<OperativasPage />} />
         <Route path="appcc-registros" element={<APPCCRegistrosPage />}>

@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
-import { Truck, Package, BookOpen, FileText, Calculator, Scan, BookMarked, Users, Smartphone, CreditCard, User, LogOut, Menu, LayoutDashboard, ShieldCheck, Building2, UserCheck, X, UtensilsCrossed, ClipboardList, Briefcase, ClipboardCheck, Settings, ShoppingCart, Wrench } from 'lucide-react'
+import { Truck, Package, BookOpen, FileText, Calculator, Scan, BookMarked, Users, Smartphone, CreditCard, User, LogOut, Menu, LayoutDashboard, ShieldCheck, Building2, UserCheck, X, UtensilsCrossed, ClipboardList, Briefcase, ClipboardCheck, Settings, ShoppingCart, Wrench, MessageCircle } from 'lucide-react'
+import api from '../../utils/api'
 import useAuthStore from '../../hooks/useAuthStore'
 import AutoLogout from './AutoLogout'
 import useLangStore from '../../hooks/useTranslation'
@@ -66,7 +67,8 @@ function SidebarItem({ item, onClose }) {
     <NavLink to={item.to} end={item.end}
       className={({ isActive }) => `sidebar-link text-sm ${isActive ? 'active' : ''}`}
       onClick={onClose}>
-      <item.icon size={16} /><span className="truncate">{item.label}</span>
+      <item.icon size={16} /><span className="truncate flex-1">{item.label}</span>
+      {item.badge && <span className="ml-auto bg-symbio-red text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-bold flex-shrink-0">{item.badge > 9 ? '9+' : item.badge}</span>}
     </NavLink>
   )
 }
@@ -137,6 +139,29 @@ function SidebarContent({ user, isSA, navItems, groups, onClose, onLogout }) {
 
 export default function DashboardLayout() {
   const { user, logout } = useAuthStore()
+  const [chatNoLeidos, setChatNoLeidos] = useState(0)
+  
+  // Polling de no leídos del chat (pausado cuando la pestaña está oculta)
+  useEffect(() => {
+    if (!['empresa_basic','empresa_premium'].includes(user?.plan_code)) return
+    const checkChat = async () => {
+      if (document.hidden) return // No consultar si la pestaña está oculta
+      try {
+        const restId = user?.restaurantId || ''
+        const r = await api.get(`/chat?action=no_leidos&restaurant_id=${restId}`)
+        setChatNoLeidos(r.data.no_leidos || 0)
+      } catch (e) {}
+    }
+    checkChat()
+    const interval = setInterval(checkChat, 15000)
+    // Al volver a la pestaña, actualizar inmediatamente
+    const onVisible = () => { if (!document.hidden) checkChat() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [user])
   const { t } = useLangStore()
   const navigate = useNavigate()
   const location = useLocation()
@@ -192,6 +217,13 @@ export default function DashboardLayout() {
         { to: '/dashboard/operativas', icon: ClipboardList, label: 'Operativas' },
         { to: '/dashboard/semielaborados', icon: Package, label: 'Inventario Stock' },
         { to: '/dashboard/appcc-registros', icon: ClipboardCheck, label: 'Registros APPCC' },
+      ]
+    }] : []),
+    // CHAT - disponible para Symbio One y Enterprise (no cocineros)
+    ...(['empresa_basic','empresa_premium'].includes(user?.plan_code) ? [{
+      label: 'Comunicación', icon: MessageCircle,
+      items: [
+        { to: '/dashboard/chat', icon: MessageCircle, label: 'Chat del equipo', badge: chatNoLeidos > 0 ? chatNoLeidos : null },
       ]
     }] : []),
     ...(user?.mod_clients ? [{
