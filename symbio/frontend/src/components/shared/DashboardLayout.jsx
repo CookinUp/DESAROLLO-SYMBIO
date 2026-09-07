@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
-import { Truck, Package, BookOpen, FileText, Calculator, Scan, BookMarked, Users, Smartphone, CreditCard, User, LogOut, Menu, LayoutDashboard, ShieldCheck, Building2, UserCheck, X, UtensilsCrossed, ClipboardList, Briefcase, ClipboardCheck, Settings, ShoppingCart, Wrench, MessageCircle } from 'lucide-react'
+import { Truck, Package, BookOpen, FileText, Calculator, Scan, BookMarked, Users, Smartphone, CreditCard, User, LogOut, Menu, LayoutDashboard, ShieldCheck, Building2, UserCheck, X, UtensilsCrossed, ClipboardList, Briefcase, ClipboardCheck, Settings, ShoppingCart, Wrench, MessageCircle, HelpCircle, BookMarked as BookMarkedIcon } from 'lucide-react'
 import api from '../../utils/api'
 import useAuthStore from '../../hooks/useAuthStore'
 import AutoLogout from './AutoLogout'
@@ -101,6 +101,11 @@ function SidebarContent({ user, isSA, navItems, groups, onClose, onLogout }) {
         </div>
         <div className="flex items-center gap-1">
           {!isSA && <NotificacionesBell restaurantId={user?.restaurantId || null} />}
+          <a href="/guia-rapida.html" target="_blank" rel="noopener noreferrer"
+            className="p-1.5 rounded-lg hover:bg-symbio-beige text-gray-400 hover:text-symbio-red transition-colors"
+            title="Ayuda y manuales">
+            <HelpCircle size={18} />
+          </a>
           <button onClick={onClose} className="lg:hidden p-1.5 rounded-lg hover:bg-symbio-beige text-gray-500">
             <X size={18} />
           </button>
@@ -129,6 +134,17 @@ function SidebarContent({ user, isSA, navItems, groups, onClose, onLogout }) {
         </div>
         {/* Selector de idioma */}
         <LangSelector />
+        {/* Ayuda */}
+        <div className="flex gap-1 mb-1">
+          <a href="/guia-rapida.html" target="_blank" rel="noopener noreferrer"
+            className="flex-1 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-gray-500 hover:bg-symbio-beige hover:text-symbio-black transition-colors">
+            <HelpCircle size={14} /><span>Guía rápida</span>
+          </a>
+          <a href="/manual.html" target="_blank" rel="noopener noreferrer"
+            className="flex-1 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-gray-500 hover:bg-symbio-beige hover:text-symbio-black transition-colors">
+            <BookOpen size={14} /><span>Manual</span>
+          </a>
+        </div>
         <button onClick={onLogout} className="sidebar-link w-full text-red-500 hover:bg-red-50 hover:text-red-600 text-sm">
           <LogOut size={16} /><span>{t('logout')}</span>
         </button>
@@ -292,11 +308,18 @@ export default function DashboardLayout() {
             <Menu size={20} />
           </button>
           <img src="/logo-symbio.png" alt="SYMBIO" className="h-7 object-contain" onError={e => e.target.style.display='none'} />
-          <NavLink to={isSA ? '/superadmin' : '/dashboard/profile'} className="p-1">
-            <div className="w-8 h-8 rounded-full bg-symbio-red flex items-center justify-center text-white font-bold text-xs">
-              {(user?.firstName || user?.first_name || 'U')[0].toUpperCase()}
-            </div>
-          </NavLink>
+          <div className="flex items-center gap-1">
+            <a href="/guia-rapida.html" target="_blank" rel="noopener noreferrer"
+              className="p-1.5 rounded-lg hover:bg-symbio-beige text-gray-400"
+              title="Ayuda">
+              <HelpCircle size={18} />
+            </a>
+            <NavLink to={isSA ? '/superadmin' : '/dashboard/profile'} className="p-1">
+              <div className="w-8 h-8 rounded-full bg-symbio-red flex items-center justify-center text-white font-bold text-xs">
+                {(user?.firstName || user?.first_name || 'U')[0].toUpperCase()}
+              </div>
+            </NavLink>
+          </div>
         </header>
 
         {/* Contenido */}

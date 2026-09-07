@@ -279,6 +279,45 @@ export default function HomePage() {
           </div>
         </div>
       )}
+
+      {/* Sección de ayuda */}
+      <div className="bg-symbio-black rounded-xl p-5 text-white">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-10 h-10 rounded-xl bg-symbio-red flex items-center justify-center flex-shrink-0">
+            <span className="text-xl">📚</span>
+          </div>
+          <div>
+            <h2 className="font-bold text-base">Centro de ayuda</h2>
+            <p className="text-xs text-gray-400">Guías y documentación de SYMBIO</p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <a href="/guia-rapida.html" target="_blank" rel="noopener noreferrer"
+            className="flex items-center gap-3 bg-white/10 hover:bg-white/20 rounded-xl p-4 transition-colors group">
+            <span className="text-2xl">📱</span>
+            <div>
+              <p className="font-semibold text-sm group-hover:text-symbio-red transition-colors">Guía rápida</p>
+              <p className="text-xs text-gray-400">Primeros pasos y funciones clave</p>
+            </div>
+          </a>
+          <a href="/manual.html" target="_blank" rel="noopener noreferrer"
+            className="flex items-center gap-3 bg-white/10 hover:bg-white/20 rounded-xl p-4 transition-colors group">
+            <span className="text-2xl">📖</span>
+            <div>
+              <p className="font-semibold text-sm group-hover:text-symbio-red transition-colors">Manual completo</p>
+              <p className="text-xs text-gray-400">Todos los módulos explicados</p>
+            </div>
+          </a>
+          <a href="mailto:soporte@cookinup.es"
+            className="flex items-center gap-3 bg-white/10 hover:bg-white/20 rounded-xl p-4 transition-colors group">
+            <span className="text-2xl">✉️</span>
+            <div>
+              <p className="font-semibold text-sm group-hover:text-symbio-red transition-colors">Soporte técnico</p>
+              <p className="text-xs text-gray-400">soporte@cookinup.es</p>
+            </div>
+          </a>
+        </div>
+      </div>
     </div>
   )
 }

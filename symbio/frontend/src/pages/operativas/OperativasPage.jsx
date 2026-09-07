@@ -137,6 +137,7 @@ export default function OperativasPage() {
   // Form cargar desde carta
   const [cargarOpts, setCargarOpts] = useState({ cartaId: '', turno: 'ambos', incluirMise: false, incluirProduccion: true, incluirAppcc: false, incluirLimpiezas: true })
   const [miseDisponibles, setMiseDisponibles] = useState([])
+  const [catalogoLimpiezas, setCatalogoLimpiezas] = useState([])
   const [etiquetaModal, setEtiquetaModal] = useState(null) // { tarea, cantidad, caducidad }
   const [miseSeleccionadas, setMiseSeleccionadas] = useState(new Set())
   const [filterPartida, setFilterPartida] = useState('')
@@ -371,15 +372,13 @@ export default function OperativasPage() {
       toast.success(`${r.data.inserted} tareas cargadas`)
       const r2 = await api.get(`/operativas/${activeOp.id}`)
       setTareas(r2.data.tareas || [])
-      // Si se completa una elaboración, preguntar si imprimir etiqueta
-      if (estado === 'completado') {
-        const tarea = (r2.data.tareas || []).find(t => t.id === tareaId)
-        if (tarea && ['mise_en_place', 'produccion'].includes(tarea.tipo)) {
-          setEtiquetaModal({ tarea, cantidad: 1, caducidad: '', formato: 'etiqueta' })
-        }
-      }
       setShowCargar(false)
-    } catch { toast.error('Error cargando tareas') }
+    } catch (e) {
+      // Solo mostrar error si realmente falló la carga (no si las tareas se cargaron bien)
+      if (!e?.response?.data?.inserted) {
+        toast.error('Error cargando tareas')
+      }
+    }
     finally { setSaving(false) }
   }
 
@@ -412,6 +411,14 @@ export default function OperativasPage() {
         setAllRecetasNombres((prodR.data.producciones || []).map(p => ({ nombre: p.name, cantidad: p.net_quantity, unidad: p.net_unit, baseRecipeId: p.id })))
       } catch {}
     }
+    // Cargar catálogo de limpiezas
+    try {
+      const limpR = await api.get('/appcc-registros/equipos')
+      const limpiezas = (limpR.data.equipos || []).filter(e =>
+        ['superficie','utensilio','lavavajillas','freidora','horno','plancha'].includes(e.tipo)
+      ).map(e => ({ nombre: e.nombre, tipo: e.tipo, descripcion: e.descripcion || '' }))
+      setCatalogoLimpiezas(limpiezas)
+    } catch {}
     setShowTareaModal('new')
   }
 
@@ -431,6 +438,12 @@ export default function OperativasPage() {
           .filter(p => p.name.toLowerCase().includes(val.toLowerCase()))
           .slice(0, 8)
           .map(p => ({ nombre: p.name, cantidad: p.net_quantity || '', unidad: p.net_unit || '', tipo: 'produccion', baseRecipeId: p.id }))
+      } else if (newTarea.tipo === 'limpieza') {
+        // Buscar en catálogo de limpiezas
+        suggestions = catalogoLimpiezas
+          .filter(l => l.nombre.toLowerCase().includes(val.toLowerCase()))
+          .slice(0, 8)
+          .map(l => ({ nombre: l.nombre, tipo: 'limpieza', descripcion: l.descripcion || '' }))
       } else {
         // Fallback: recetas base
         suggestions = allRecetasNombres.filter(r => r.nombre.toLowerCase().includes(val.toLowerCase())).slice(0, 8)
@@ -486,6 +499,67 @@ export default function OperativasPage() {
           </p>
         </div>
         <div className="space-y-3 mb-5">
+          {/* Guía de caducidades */}
+          {(() => {
+            const nombre = (etiquetaModal.tarea.nombre || '').toLowerCase()
+            const conservacion = (etiquetaModal.tarea.conservacion || '').toLowerCase()
+            const esCongelado = conservacion.includes('congel') || etiquetaModal.tarea.congelado
+            const esVacio = conservacion.includes('vac') || etiquetaModal.tarea.envasadoVacio
+            
+            // Tabla de caducidades según tipo de elaboración (RD 1021/2022 + práctica profesional)
+            const guias = [
+              { patron: ['caldo','fondo','fumet','consomé','bisque'], dias: esVacio?14:esCongelado?90:4, label: 'Caldos y fondos' },
+              { patron: ['salsa','vinagreta','aliño','emulsión','mayonesa','aioli','alioli'], dias: esVacio?10:esCongelado?60:3, label: 'Salsas y aliños' },
+              { patron: ['crema','puré','velouté','bisque'], dias: esVacio?7:esCongelado?90:3, label: 'Cremas y purés' },
+              { patron: ['masa','pasta','brioche','pan','bizcocho'], dias: esVacio?7:esCongelado?60:3, label: 'Masas y panes' },
+              { patron: ['carne','pollo','cerdo','ternera','cordero','pato','confit'], dias: esVacio?14:esCongelado?90:3, label: 'Carnes cocinadas' },
+              { patron: ['pescado','marisco','langosta','gamba','calamar','pulpo'], dias: esVacio?7:esCongelado?60:2, label: 'Pescados y mariscos' },
+              { patron: ['arroz','risotto','paella'], dias: esCongelado?30:1, label: 'Arroces' },
+              { patron: ['postre','mousse','crema pastelera','helado','sorbete'], dias: esVacio?7:esCongelado?90:3, label: 'Postres y dulces' },
+              { patron: ['encurtido','escabeche','marinado'], dias: esVacio?21:esCongelado?90:7, label: 'Encurtidos y escabeches' },
+              { patron: ['aceite','infusión','mantequilla'], dias: esVacio?30:esCongelado?90:14, label: 'Aceites y mantequillas' },
+              { patron: ['mise','preparación','corte','brunoise','juliana'], dias: esCongelado?30:2, label: 'Mise en place' },
+            ]
+            
+            const guia = guias.find(g => g.patron.some(p => nombre.includes(p)))
+            if (!guia) return (
+              <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-800">
+                <p className="font-semibold mb-1">📋 Caducidades orientativas (RD 1021/2022)</p>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
+                  <span>🧊 Refrigerado: <strong>2-4 días</strong></span>
+                  <span>🫙 Al vacío: <strong>7-14 días</strong></span>
+                  <span>❄️ Congelado: <strong>1-3 meses</strong></span>
+                  <span>🌡️ Máx. 4°C · Min. -18°C</span>
+                </div>
+              </div>
+            )
+            
+            const hoy = new Date()
+            const cad = new Date(hoy)
+            cad.setDate(hoy.getDate() + guia.dias)
+            const cadStr = cad.toISOString().split('T')[0]
+            const cadLabel = cad.toLocaleDateString('es-ES', {day:'2-digit',month:'2-digit',year:'numeric'})
+            
+            return (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs">
+                <p className="font-semibold text-amber-800 mb-1.5">📋 {guia.label} — Caducidad sugerida</p>
+                <div className="flex items-center justify-between">
+                  <div className="text-amber-700">
+                    <span className="font-bold text-base text-amber-900">{guia.dias} días</span>
+                    <span className="ml-1">→ {cadLabel}</span>
+                    <p className="text-xs opacity-70 mt-0.5">
+                      {esCongelado ? '❄️ Congelado' : esVacio ? '🫙 Al vacío' : '🧊 Refrigerado'} · RD 1021/2022
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setEtiquetaModal(p => ({ ...p, caducidad: cadStr }))}
+                    className="bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors">
+                    Usar esta fecha
+                  </button>
+                </div>
+              </div>
+            )
+          })()}
           <div>
             <label className="label">Fecha de caducidad</label>
             <input type="date" value={etiquetaModal.caducidad}
@@ -512,7 +586,7 @@ export default function OperativasPage() {
               </button>
               <button onClick={() => setEtiquetaModal(p => ({ ...p, formato: 'a4' }))}
                 className={`flex-1 py-2 px-3 rounded-lg border-2 text-sm font-medium transition-colors ${(etiquetaModal.formato || 'etiqueta') === 'a4' ? 'border-symbio-red bg-red-50 text-symbio-red' : 'border-gray-200 text-gray-500'}`}>
-                📄 Hoja A4<br/><span className="text-xs font-normal">8 etiquetas por hoja</span>
+                📄 Hoja A4<br/><span className="text-xs font-normal">10 etiquetas por hoja</span>
               </button>
             </div>
           </div>
@@ -612,7 +686,12 @@ export default function OperativasPage() {
             <div className="p-5 space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div><label className="label text-xs">Tipo</label>
-                  <select value={newTarea.tipo} onChange={e=>{setNewTarea(p=>({...p,tipo:e.target.value,nombre:""}));setNombreSuggestions([]);setShowSuggestions(false)}} className="input-field text-sm">
+                  <select value={newTarea.tipo} onChange={e=>{
+                    const t = e.target.value
+                    setNewTarea(p=>({...p, tipo:t, nombre: t==='appcc' ? 'Rellenar controles APPCC' : ''}))
+                    setNombreSuggestions([])
+                    setShowSuggestions(false)
+                  }} className="input-field text-sm">
                     {Object.entries(TIPO_CONFIG).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}
                   </select></div>
                 <div><label className="label text-xs">Turno</label>
@@ -623,11 +702,18 @@ export default function OperativasPage() {
               <div className="relative"><label className="label text-xs">Nombre *</label>
                 <input
                   value={newTarea.nombre}
-                  onChange={e => handleNombreChange(e.target.value)}
+                  onChange={e => newTarea.tipo !== 'appcc' && handleNombreChange(e.target.value)}
                   onFocus={() => newTarea.nombre.length >= 2 && setShowSuggestions(nombreSuggestions.length > 0)}
                   onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
-                  className="input-field text-sm"
-                  placeholder={newTarea.tipo === "mise_en_place" ? "Buscar en mise en place..." : newTarea.tipo === "produccion" ? "Buscar en producciones..." : "Buscar en recetas base..."}
+                  className={`input-field text-sm ${newTarea.tipo === 'appcc' ? 'bg-gray-50 text-gray-500' : ''}`}
+                  readOnly={newTarea.tipo === 'appcc'}
+                  placeholder={
+                    newTarea.tipo === "mise_en_place" ? "Buscar en mise en place..." :
+                    newTarea.tipo === "produccion" ? "Buscar en producciones..." :
+                    newTarea.tipo === "limpieza" ? "Buscar en catálogo de limpiezas..." :
+                    newTarea.tipo === "appcc" ? "Rellenar controles APPCC" :
+                    "Nombre de la tarea..."
+                  }
                   autoComplete="off"
                 />
                 {showSuggestions && nombreSuggestions.length > 0 && (
@@ -655,19 +741,21 @@ export default function OperativasPage() {
                   <option value="">Sin asignar</option>
                   {opUsers.map(u=><option key={u.id} value={u.id}>{u.first_name} {u.last_name} ({u.role})</option>)}
                 </select></div>
-              {/* Campos producción */}
-              {newTarea.tipo === 'produccion' && (<>
+              {/* Campos producción Y mise en place: caducidad + conservación */}
+              {(newTarea.tipo === 'produccion' || newTarea.tipo === 'mise_en_place') && (<>
                 <div><label className="label text-xs">Caducidad</label>
-                  <input type="date" value={newTarea.caducidad} onChange={e=>setNewTarea(p=>({...p,caducidad:e.target.value}))} className="input-field text-sm"/></div>
+                  <input type="date" value={newTarea.caducidad} onChange={e=>setNewTarea(p=>({...p,caducidad:e.target.value}))} className="input-field text-sm"/>
+                  <p className="text-xs text-gray-400 mt-0.5">Déjalo vacío si se rellena a mano en la etiqueta</p>
+                </div>
                 <div>
                   <label className="label text-xs">Proceso de conservación</label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1">
                     {[
                       {k:'elaborar', l:'Elaborar', c:null},
                       {k:'abatido', l:'Abatir', c:null},
-                      {k:'envasadoVacio', l:'Envasar al vacio', c:null},
-                      {k:'frioPositivo', l:'Frio positivo', c:'Refrigerado 2-4C'},
-                      {k:'congelado', l:'Congelacion', c:'Congelado -18C'},
+                      {k:'envasadoVacio', l:'Envasar al vacío', c:null},
+                      {k:'frioPositivo', l:'Frío positivo', c:'Refrigerado 2-4°C'},
+                      {k:'congelado', l:'Congelación', c:'Congelado -18°C'},
                     ].map(item => (
                       <label key={item.k} className="flex items-center gap-1.5 text-xs cursor-pointer bg-gray-50 rounded-lg p-2 hover:bg-gray-100">
                         <input type="checkbox"
@@ -682,19 +770,34 @@ export default function OperativasPage() {
                     ))}
                   </div>
                 </div>
-                <div><label className="label text-xs">Conservación</label>
-                  <input value={newTarea.conservacion} onChange={e=>setNewTarea(p=>({...p,conservacion:e.target.value}))} className="input-field text-sm" placeholder="Refrigerado 2-4C..."/></div>
-              </>)}
-              {newTarea.tipo === 'appcc' && (<>
-                <div className="grid grid-cols-2 gap-3">
-                  <div><label className="label text-xs">Temperatura objetivo</label>
-                    <input value={newTarea.temperaturaObjetivo} onChange={e=>setNewTarea(p=>({...p,temperaturaObjetivo:e.target.value}))} className="input-field text-sm" placeholder=">65°C"/></div>
-                  <div className="flex items-center gap-2 pt-6">
-                    <input type="checkbox" checked={newTarea.esCritico} onChange={e=>setNewTarea(p=>({...p,esCritico:e.target.checked}))} className="w-4 h-4 accent-red-500"/>
-                    <label className="text-sm font-medium text-red-600">Punto crítico</label>
+                <div><label className="label text-xs">Zona de conservación</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      {v:'Cámara refrigeración', icon:'🧊', label:'Cámara'},
+                      {v:'Congelador', icon:'❄️', label:'Congelador'},
+                      {v:'Almacén seco', icon:'📦', label:'Almacén seco'},
+                    ].map(z => (
+                      <button key={z.v} type="button"
+                        onClick={() => setNewTarea(p => ({...p, conservacion: p.conservacion === z.v ? '' : z.v}))}
+                        className={`py-2 px-2 rounded-xl border-2 text-xs font-medium transition-all flex flex-col items-center gap-0.5 ${
+                          newTarea.conservacion === z.v ? 'border-symbio-red bg-red-50 text-symbio-red' : 'border-gray-200 text-gray-600'
+                        }`}>
+                        <span className="text-base">{z.icon}</span>
+                        <span>{z.label}</span>
+                      </button>
+                    ))}
                   </div>
+                  <input value={newTarea.conservacion} onChange={e=>setNewTarea(p=>({...p,conservacion:e.target.value}))}
+                    className="input-field text-sm mt-2" placeholder="O escribe la zona de conservación..."/>
                 </div>
               </>)}
+              {/* APPCC: solo recordatorio */}
+              {newTarea.tipo === 'appcc' && (
+                <div className="bg-orange-50 border border-orange-200 rounded-xl p-3 text-sm text-orange-800">
+                  <p className="font-semibold">⚠️ Recordatorio de controles APPCC</p>
+                  <p className="text-xs mt-1 opacity-80">Se creará una tarea recordatorio para rellenar los registros de control del día (temperaturas, limpiezas, etc.)</p>
+                </div>
+              )}
               <div><label className="label text-xs">Notas</label>
                 <textarea value={newTarea.notas} onChange={e=>setNewTarea(p=>({...p,notas:e.target.value}))} rows={2} className="input-field text-sm resize-none"/></div>
               <div className="flex gap-3 pt-2">

@@ -11,7 +11,7 @@ $userRestaurantId=(int)($user['restaurantId']??0);
 if($method==='GET'){
     $equipoId=(int)($_GET['equipo_id']??0);
     $restaurantId=(int)($_GET['restaurant_id']??0);
-    $mes=getParam('mes',''); // YYYY-MM
+    $mes=getParam('mes','');
     $fecha=getParam('fecha','');
     
     $where='WHERE ar.client_id=?';$params=[$clientId];
@@ -60,33 +60,36 @@ if($method==='POST'){
     
     $fecha=$body['fecha']??date('Y-m-d');
     $mes=substr($fecha,0,7);
-    // Verificar que el mes no está cerrado
     $cierre=Database::get('SELECT id FROM appcc_cierres_mes WHERE restaurant_id=? AND mes_anio=?',[$eq['restaurant_id'],$mes]);
     if($cierre)Response::error('Este mes ya está cerrado. No se pueden añadir registros.',409);
     
     $firmadoPor=trim(($user['firstName']??$user['first_name']??'').' '.($user['lastName']??$user['last_name']??''));
     $estado=$body['estado']??'correcto';
-    // Admin y chef: validado automáticamente. Staff: requiere validación
     $autoValidado=in_array($user['role'],['admin','superadmin','chef'])?1:0;
     $validadoPorId=$autoValidado?$user['id']:null;
     $validadoPorNombre=$autoValidado?$firmadoPor:null;
     $validadoAt=$autoValidado?date('Y-m-d H:i:s'):null;
     
-    // Campos de limpieza (opcionales)
     $productoLimpieza=sanitize($body['productoLimpieza']??'');
     $metodoLimpieza=sanitize($body['metodoLimpieza']??'');
     $verificadoPor=sanitize($body['verificadoPor']??'');
-    
-    // Verificar si las columnas de limpieza existen
-    $hasLimpiezaCols=false;
-    try{$test=Database::get("SELECT producto_limpieza FROM appcc_registros LIMIT 1");$hasLimpiezaCols=true;}catch(Exception $e){}
-    
-    if($hasLimpiezaCols){
-        Database::run("INSERT INTO appcc_registros (equipo_id,restaurant_id,client_id,fecha,hora,temperatura,valor_numerico,estado,observaciones,producto_limpieza,metodo_limpieza,verificado_por,foto_url,accion_correctora,accion_fecha,firmado_por_id,firmado_por_nombre,mes_anio,validado,validado_por_id,validado_por_nombre,validado_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            [$equipoId,$eq['restaurant_id'],$clientId,$fecha,$body['hora']??date('H:i'),$body['temperatura']??null,$body['valorNumerico']??null,$estado,sanitize($body['observaciones']??''),$productoLimpieza,$metodoLimpieza,$verificadoPor,$body['fotoUrl']??null,sanitize($body['accionCorrectora']??''),$body['accionFecha']??null,$user['id'],$firmadoPor,$mes,$autoValidado,$validadoPorId,$validadoPorNombre,$validadoAt]);
+    $codigoEquipo=sanitize($body['codigoEquipo']??'');
+    // nombre_item: campo específico para especie, producto, verdura, punto medición, etc.
+    $nombreItem=sanitize($body['nombreItem']??'');
+
+    // Verificar si existe columna nombre_item
+    $hasNombreItem=false;
+    try{
+        $cols=Database::all("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='appcc_registros' AND COLUMN_NAME='nombre_item'",[]);
+        $hasNombreItem=!empty($cols);
+    }catch(Exception $e){}
+
+    if($hasNombreItem){
+        Database::run("INSERT INTO appcc_registros (equipo_id,restaurant_id,client_id,fecha,hora,temperatura,valor_numerico,estado,observaciones,producto_limpieza,metodo_limpieza,verificado_por,codigo_equipo,nombre_item,foto_url,accion_correctora,accion_fecha,firmado_por_id,firmado_por_nombre,mes_anio,validado,validado_por_id,validado_por_nombre,validado_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [$equipoId,$eq['restaurant_id'],$clientId,$fecha,$body['hora']??date('H:i'),$body['temperatura']??null,$body['valorNumerico']??null,$estado,sanitize($body['observaciones']??''),$productoLimpieza,$metodoLimpieza,$verificadoPor,$codigoEquipo,$nombreItem,$body['fotoUrl']??null,sanitize($body['accionCorrectora']??''),$body['accionFecha']??null,$user['id'],$firmadoPor,$mes,$autoValidado,$validadoPorId,$validadoPorNombre,$validadoAt]);
     } else {
-        Database::run("INSERT INTO appcc_registros (equipo_id,restaurant_id,client_id,fecha,hora,temperatura,valor_numerico,estado,observaciones,foto_url,accion_correctora,accion_fecha,firmado_por_id,firmado_por_nombre,mes_anio,validado,validado_por_id,validado_por_nombre,validado_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            [$equipoId,$eq['restaurant_id'],$clientId,$fecha,$body['hora']??date('H:i'),$body['temperatura']??null,$body['valorNumerico']??null,$estado,sanitize($body['observaciones']??''),$body['fotoUrl']??null,sanitize($body['accionCorrectora']??''),$body['accionFecha']??null,$user['id'],$firmadoPor,$mes,$autoValidado,$validadoPorId,$validadoPorNombre,$validadoAt]);
+        Database::run("INSERT INTO appcc_registros (equipo_id,restaurant_id,client_id,fecha,hora,temperatura,valor_numerico,estado,observaciones,producto_limpieza,metodo_limpieza,verificado_por,codigo_equipo,foto_url,accion_correctora,accion_fecha,firmado_por_id,firmado_por_nombre,mes_anio,validado,validado_por_id,validado_por_nombre,validado_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [$equipoId,$eq['restaurant_id'],$clientId,$fecha,$body['hora']??date('H:i'),$body['temperatura']??null,$body['valorNumerico']??null,$estado,sanitize($body['observaciones']??''),$productoLimpieza,$metodoLimpieza,$verificadoPor,$codigoEquipo,$body['fotoUrl']??null,sanitize($body['accionCorrectora']??''),$body['accionFecha']??null,$user['id'],$firmadoPor,$mes,$autoValidado,$validadoPorId,$validadoPorNombre,$validadoAt]);
     }
     $newId=(int)Database::lastInsertId();
     Response::success(['id'=>$newId],'Registro creado',201);

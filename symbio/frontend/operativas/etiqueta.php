@@ -139,8 +139,8 @@ if($method==='GET'){
     
     // CSS según formato
     if($formato==='a4'){
-        // A4: 8 etiquetas por hoja (2 columnas x 4 filas) - 10x5cm
-        $pageStyle='@page{size:A4;margin:6mm;} body{background:#fff;} .page{display:grid;grid-template-columns:1fr 1fr;gap:4mm;} .etiqueta{width:100%;height:50mm;border:1px solid #1a1a1a;border-radius:3px;padding:4px 5px;display:flex;flex-direction:column;gap:1px;page-break-inside:avoid;overflow:hidden;}';
+        // A4: 10 etiquetas por hoja (2 columnas x 5 filas) - 10x5cm
+        $pageStyle='@page{size:A4;margin:5mm;} body{background:#fff;} .page{display:grid;grid-template-columns:1fr 1fr;gap:3mm;} .etiqueta{width:100%;height:47mm;border:1px solid #1a1a1a;border-radius:3px;padding:3px 5px;display:flex;flex-direction:column;gap:1px;page-break-inside:avoid;overflow:hidden;}';
     } else {
         // Impresora de etiquetas: una por página 10x5cm
         $pageStyle='@page{size:100mm 50mm;margin:0;} body{background:#fff;padding:0;} .page{display:block;} .etiqueta{width:100mm;height:50mm;border:none;border-radius:0;padding:5px 6px;display:flex;flex-direction:column;gap:2px;page-break-after:always;overflow:hidden;}';

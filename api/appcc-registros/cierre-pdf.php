@@ -211,17 +211,47 @@ function tablaEspecifica($tipo,$regs){
             break;
 
         case 'aceite':
-            $html.="<table><thead><tr><th>Fecha</th><th>Hora</th><th>Turno</th><th>Temperatura (°C)</th><th>Compuestos polares (%)</th><th>¿Conforme?</th><th>Incidencia</th><th>Acción correctora</th><th>Observaciones</th><th>Firmado / Validado</th></tr></thead><tbody>";
+            $html.="<table><thead><tr><th>Fecha</th><th>Hora</th><th>Turno</th><th>Método</th><th>Temperatura (°C)</th><th>Compuestos polares (%)</th><th>¿Conforme?</th><th>Incidencia</th><th>Acción correctora</th><th>Observaciones</th><th>Firmado / Validado</th></tr></thead><tbody>";
             foreach($regs as $r){
                 $cls=$r['estado']==='incidencia'?'incidencia':'';
-                $temp=floatval($r['temperatura']??0);
-                $polares=floatval($r['valor_numerico']??0);
-                $tempOk=$temp<=180;
-                $polaresOk=$polares<=25;
-                $tempColor=$tempOk?'color:#27ae60':'color:#c0392b';
-                $polaresColor=$polaresOk?'color:#27ae60':'color:#c0392b';
+                // Detectar método: 'Observación visual' o 'Medidor digital' guardado en metodo_limpieza
+                $metodo=$r['metodo_limpieza']??'';
+                $esVisual=stripos($metodo,'visual')!==false;
+                $esMedidor=!$esVisual;
+                $metodoLabel=$esVisual?'👁️ Visual':'📊 Medidor';
+                $metodoColor=$esVisual?'color:#e67e22':'color:#2980b9';
+                
+                if($esMedidor){
+                    // Medición digital: mostrar temperatura y polares con colores
+                    $temp=floatval($r['temperatura']??0);
+                    $polares=floatval($r['valor_numerico']??0);
+                    $tempOk=$r['temperatura']===null||$temp<=180;
+                    $polaresOk=$r['valor_numerico']===null||$polares<=25;
+                    $tempColor=$tempOk?'color:#27ae60':'color:#c0392b';
+                    $polaresColor=$polaresOk?'color:#27ae60':'color:#c0392b';
+                    $tempCell=$r['temperatura']!==null?"<span style='$tempColor;font-weight:700'>".$r['temperatura']."°C</span>":'-';
+                    $polaresCell=$r['valor_numerico']!==null?"<span style='$polaresColor;font-weight:700'>".$r['valor_numerico']."%</span>":'-';
+                }else{
+                    // Observación visual: mostrar resumen de observaciones
+                    $tempCell='-';
+                    $polaresCell='-';
+                }
+                
                 $conforme=$r['estado']==='correcto';
-                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".fTime($r['hora'])."</td><td>".xe(getNombreItem($r))."</td><td style='$tempColor'>".($r['temperatura']!==null?$r['temperatura'].'°C':'-')."</td><td style='$polaresColor'>".($r['valor_numerico']!==null?$r['valor_numerico'].'%':'-')."</td><td>".($conforme?'✅ Sí':'❌ No')."</td>".incidenciaCell($r)."<td>".xe(substr($r['observaciones']??'',0,40))."</td>".firmadoCell($r)."</tr>";
+                $obs=xe(substr($r['observaciones']??'',0,50));
+                
+                $html.="<tr class='$cls'>
+                    <td>".fDate($r['fecha'])."</td>
+                    <td>".fTime($r['hora'])."</td>
+                    <td>".xe(getNombreItem($r))."</td>
+                    <td style='$metodoColor;font-weight:600;font-size:8px'>$metodoLabel</td>
+                    <td>$tempCell</td>
+                    <td>$polaresCell</td>
+                    <td>".($conforme?'✅ Sí':'❌ No')."</td>
+                    ".incidenciaCell($r)."
+                    <td style='font-size:8px'>$obs</td>
+                    ".firmadoCell($r)."
+                </tr>";
             }
             $html.="</tbody></table>";
             break;

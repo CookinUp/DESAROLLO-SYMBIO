@@ -120,6 +120,26 @@ export default function RegistrosPage() {
           numVal = pccFilled.map(r => [r.hora, r.etapa, r.parametro, r.limite, r.valor, r.conforme].filter(Boolean).join(' | ')).join('\n')
         }
       }
+      // Serializar campos de aceite/freidora
+      if (eq?.tipo === 'aceite' || eq?.tipo === 'freidora') {
+        const metodo = form.metodoMedicionAceite || 'medidor'
+        if (metodo === 'visual') {
+          // Observación visual: guardar en observaciones y limpiar valores numéricos
+          const resumenVisual = [
+            form.colorAceite ? `Color: ${form.colorAceite}` : '',
+            form.turbidezAceite ? `Turbidez: ${form.turbidezAceite}` : '',
+            form.olorAceite ? `Olor: ${form.olorAceite}` : '',
+          ].filter(Boolean).join(' | ')
+          if (resumenVisual) {
+            form.observaciones = (form.observaciones ? form.observaciones + ' | ' : '') + 'Observación visual: ' + resumenVisual
+          }
+          tempVal = null
+          numVal = null
+        }
+        // Guardar método en metodoLimpieza para el PDF
+        form.metodoLimpieza = metodo === 'visual' ? 'Observación visual' : 'Medidor digital'
+      }
+
       await api.post('/appcc-registros/registros', { 
         ...form,
         temperatura: tempVal,
@@ -401,7 +421,7 @@ export default function RegistrosPage() {
                   </div>
                 )}
               {/* Formulario genérico - oculto para tipos con formulario específico */}
-              {!['anisakis','desinfeccion_verduras'].includes(equipos.find(e => e.id == form.equipoId)?.tipo) && (<>
+              {!['anisakis','desinfeccion_verduras','aceite','freidora'].includes(equipos.find(e => e.id == form.equipoId)?.tipo) && (<>
               <div><label className="label">Estado *</label>
                 <div className="flex gap-2">
                   {Object.entries(ESTADO_CONFIG).map(([k,v]) => (
@@ -832,6 +852,190 @@ export default function RegistrosPage() {
                   </div>
                 </div>
               )}
+
+              {/* FORMULARIO ACEITE DE FRITURA / FREIDORA - RD 1334/1999 */}
+              {(equipos.find(e => e.id == form.equipoId)?.tipo === 'aceite' || equipos.find(e => e.id == form.equipoId)?.tipo === 'freidora') && (() => {
+                const eq = equipos.find(e => e.id == form.equipoId)
+                const metodo = form.metodoMedicionAceite || 'medidor'
+                const polares = parseFloat(form.valorNumerico)
+                const temp = parseFloat(form.temperatura)
+                const polaresOk = !isNaN(polares) && polares <= 25
+                const tempOk = !isNaN(temp) && temp <= 180
+                // Observación visual
+                const colorOk = form.colorAceite === 'claro'
+                const turbidezOk = form.turbidezAceite === 'limpio'
+                const olorOk = form.olorAceite === 'normal'
+                const visualOk = colorOk && turbidezOk && olorOk
+                const conforme = metodo === 'medidor'
+                  ? (!isNaN(polares) ? polaresOk : true) && (!isNaN(temp) ? tempOk : true)
+                  : visualOk
+                return (
+                <div className="space-y-3 p-3 bg-amber-50 rounded-lg border border-amber-200">
+                  <p className="text-xs font-semibold text-amber-800 uppercase tracking-wide">🫙 Control de Aceite de Fritura — RD 1334/1999</p>
+                  
+                  {/* Selector método de medición */}
+                  <div>
+                    <label className="label">Método de control *</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button type="button"
+                        onClick={() => setForm(f => ({...f, metodoMedicionAceite: 'medidor'}))}
+                        className={`py-2.5 px-3 rounded-xl border-2 text-sm font-semibold transition-all flex flex-col items-center gap-1 ${
+                          metodo === 'medidor' ? 'border-amber-500 bg-amber-500 text-white' : 'border-gray-200 text-gray-600 bg-white'
+                        }`}>
+                        <span className="text-lg">📊</span>
+                        <span>Medidor digital</span>
+                        <span className="text-xs opacity-75">Compuestos polares</span>
+                      </button>
+                      <button type="button"
+                        onClick={() => setForm(f => ({...f, metodoMedicionAceite: 'visual'}))}
+                        className={`py-2.5 px-3 rounded-xl border-2 text-sm font-semibold transition-all flex flex-col items-center gap-1 ${
+                          metodo === 'visual' ? 'border-amber-500 bg-amber-500 text-white' : 'border-gray-200 text-gray-600 bg-white'
+                        }`}>
+                        <span className="text-lg">👁️</span>
+                        <span>Observación visual</span>
+                        <span className="text-xs opacity-75">Sin medidor</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* MÉTODO MEDIDOR DIGITAL */}
+                  {metodo === 'medidor' && (<>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="label">Compuestos polares (%)</label>
+                        <input type="number" step="0.1" min="0" max="100"
+                          value={form.valorNumerico ?? ''}
+                          onChange={e => setForm(f => ({...f, valorNumerico: e.target.value}))}
+                          className="input-field text-lg font-bold"
+                          placeholder="Ej: 18" />
+                        {!isNaN(polares) && (
+                          polaresOk
+                            ? <p className="text-green-600 text-xs mt-1 font-medium">✅ Dentro del límite (≤25%)</p>
+                            : <p className="text-red-600 text-xs mt-1 font-bold">❌ SUPERA 25% — Cambio OBLIGATORIO</p>
+                        )}
+                      </div>
+                      <div>
+                        <label className="label">Temperatura (°C)</label>
+                        <input type="number" step="0.1" min="0" max="250"
+                          value={form.temperatura ?? ''}
+                          onChange={e => setForm(f => ({...f, temperatura: e.target.value}))}
+                          className="input-field text-lg font-bold"
+                          placeholder="Ej: 175" />
+                        {!isNaN(temp) && (
+                          tempOk
+                            ? <p className="text-green-600 text-xs mt-1 font-medium">✅ Temperatura correcta (≤180°C)</p>
+                            : <p className="text-red-600 text-xs mt-1 font-bold">❌ SUPERA 180°C — Reducir temperatura</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="bg-amber-100 rounded-lg p-2 text-xs text-amber-800">
+                      <strong>Referencia legal:</strong> Compuestos polares máx. 25% · Temperatura máx. 180°C · RD 1334/1999
+                    </div>
+                  </>)}
+
+                  {/* MÉTODO OBSERVACIÓN VISUAL */}
+                  {metodo === 'visual' && (<>
+                    <div className="space-y-3">
+                      {/* Color */}
+                      <div>
+                        <label className="label">Color del aceite</label>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            {v:'claro', label:'Claro/Dorado', icon:'🟡', ok:true},
+                            {v:'oscuro', label:'Oscuro/Marrón', icon:'🟤', ok:false},
+                            {v:'negro', label:'Negro/Quemado', icon:'⚫', ok:false},
+                          ].map(opt => (
+                            <button key={opt.v} type="button"
+                              onClick={() => setForm(f => ({...f, colorAceite: opt.v}))}
+                              className={`py-2 px-2 rounded-xl border-2 text-xs font-semibold transition-all flex flex-col items-center gap-1 ${
+                                form.colorAceite === opt.v
+                                  ? opt.ok ? 'border-green-500 bg-green-50 text-green-700' : 'border-red-500 bg-red-50 text-red-700'
+                                  : 'border-gray-200 text-gray-600 bg-white'
+                              }`}>
+                              <span className="text-lg">{opt.icon}</span>
+                              <span>{opt.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      {/* Turbidez */}
+                      <div>
+                        <label className="label">Turbidez / Aspecto</label>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            {v:'limpio', label:'Limpio/Claro', icon:'✨', ok:true},
+                            {v:'turbio', label:'Turbio', icon:'🌫️', ok:false},
+                            {v:'espuma', label:'Con espuma', icon:'🫧', ok:false},
+                          ].map(opt => (
+                            <button key={opt.v} type="button"
+                              onClick={() => setForm(f => ({...f, turbidezAceite: opt.v}))}
+                              className={`py-2 px-2 rounded-xl border-2 text-xs font-semibold transition-all flex flex-col items-center gap-1 ${
+                                form.turbidezAceite === opt.v
+                                  ? opt.ok ? 'border-green-500 bg-green-50 text-green-700' : 'border-red-500 bg-red-50 text-red-700'
+                                  : 'border-gray-200 text-gray-600 bg-white'
+                              }`}>
+                              <span className="text-lg">{opt.icon}</span>
+                              <span>{opt.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      {/* Olor */}
+                      <div>
+                        <label className="label">Olor</label>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            {v:'normal', label:'Normal/Neutro', icon:'👃', ok:true},
+                            {v:'rancio', label:'Rancio', icon:'🤢', ok:false},
+                            {v:'quemado', label:'Quemado', icon:'🔥', ok:false},
+                          ].map(opt => (
+                            <button key={opt.v} type="button"
+                              onClick={() => setForm(f => ({...f, olorAceite: opt.v}))}
+                              className={`py-2 px-2 rounded-xl border-2 text-xs font-semibold transition-all flex flex-col items-center gap-1 ${
+                                form.olorAceite === opt.v
+                                  ? opt.ok ? 'border-green-500 bg-green-50 text-green-700' : 'border-red-500 bg-red-50 text-red-700'
+                                  : 'border-gray-200 text-gray-600 bg-white'
+                              }`}>
+                              <span className="text-lg">{opt.icon}</span>
+                              <span>{opt.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    {/* Resultado visual */}
+                    {form.colorAceite && form.turbidezAceite && form.olorAceite && (
+                      <div className={`rounded-xl p-3 text-sm font-bold text-center ${
+                        visualOk ? 'bg-green-100 text-green-700 border border-green-300' : 'bg-red-100 text-red-700 border border-red-300'
+                      }`}>
+                        {visualOk
+                          ? '✅ Aceite en buen estado — Apto para uso'
+                          : '❌ Aceite en mal estado — Cambio OBLIGATORIO'}
+                      </div>
+                    )}
+                    <div className="bg-amber-100 rounded-lg p-2 text-xs text-amber-800">
+                      <strong>Criterios visuales:</strong> Color claro/dorado · Sin turbidez ni espuma · Sin olor rancio o quemado · RD 1334/1999
+                    </div>
+                  </>)}
+
+                  {/* Estado automático */}
+                  <div>
+                    <label className="label">Estado del control</label>
+                    <div className="flex gap-2">
+                      {Object.entries(ESTADO_CONFIG).map(([k,v]) => (
+                        <button key={k} type="button" onClick={() => setForm(f=>({...f,estado:k}))}
+                          className={`flex-1 py-2 rounded-lg border-2 text-sm font-semibold transition-all ${form.estado===k ? 'border-symbio-red bg-symbio-red text-white' : 'border-gray-200 text-gray-600'}`}>
+                          {v.icon} {v.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div><label className="label">Observaciones</label>
+                    <textarea value={form.observaciones||''} onChange={e=>setForm(f=>({...f,observaciones:e.target.value}))} rows={2} className="input-field resize-none" placeholder="Notas adicionales, acciones tomadas..." />
+                  </div>
+                </div>
+                )
+              })()}
 
               {/* FORMULARIO LAVAVAJILLAS */}
               {equipos.find(e => e.id == form.equipoId)?.tipo === 'lavavajillas' && (() => {
