@@ -27,7 +27,7 @@ function fmt2(v) { return parseFloat(v || 0).toFixed(2) }
 
 export default function MenusPage() {
   const { user } = useAuthStore()
-  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin'
+  const isAdmin = user?.role === 'admin' || user?.role === 'superadmin' || user?.role === 'chef'
   const { register, handleSubmit, reset, formState: { errors } } = useForm({ shouldUnregister: false })
 
   const [menus, setMenus] = useState([])

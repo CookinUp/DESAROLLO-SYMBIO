@@ -73,7 +73,7 @@ function SidebarItem({ item, onClose }) {
   )
 }
 
-function SidebarContent({ user, isSA, navItems, groups, onClose, onLogout }) {
+function SidebarContent({ user, isSA, navItems, groups, onClose, onLogout, chatNoLeidos = 0 }) {
   const { t } = useLangStore()
   const location = useLocation()
   const statusBadge = () => {
@@ -101,6 +101,14 @@ function SidebarContent({ user, isSA, navItems, groups, onClose, onLogout }) {
         </div>
         <div className="flex items-center gap-1">
           {!isSA && <NotificacionesBell restaurantId={user?.restaurantId || null} />}
+          {!isSA && chatNoLeidos > 0 && (
+            <a href="/dashboard/chat" className="relative p-1.5 rounded-lg bg-symbio-red text-white animate-pulse-slow" title={`${chatNoLeidos} mensaje${chatNoLeidos > 1 ? 's' : ''} nuevo${chatNoLeidos > 1 ? 's' : ''} en el chat`}>
+              <MessageCircle size={18} />
+              <span className="absolute -top-1 -right-1 bg-white text-symbio-red text-xs rounded-full w-4 h-4 flex items-center justify-center font-bold border border-symbio-red">
+                {chatNoLeidos > 9 ? '9+' : chatNoLeidos}
+              </span>
+            </a>
+          )}
           <a href="/guia-rapida.html" target="_blank" rel="noopener noreferrer"
             className="p-1.5 rounded-lg hover:bg-symbio-beige text-gray-400 hover:text-symbio-red transition-colors"
             title="Ayuda y manuales">
@@ -281,6 +289,7 @@ export default function DashboardLayout() {
     groups: isSA ? null : adminGroups,
     onClose: () => setSidebarOpen(false),
     onLogout: handleLogout,
+    chatNoLeidos,
   }
 
   return (
@@ -309,6 +318,14 @@ export default function DashboardLayout() {
           </button>
           <img src="/logo-symbio.png" alt="SYMBIO" className="h-7 object-contain" onError={e => e.target.style.display='none'} />
           <div className="flex items-center gap-1">
+            {chatNoLeidos > 0 && (
+              <a href="/dashboard/chat" className="relative p-1.5 rounded-lg bg-symbio-red text-white" title={`${chatNoLeidos} mensajes nuevos`}>
+                <MessageCircle size={18} />
+                <span className="absolute -top-1 -right-1 bg-white text-symbio-red text-xs rounded-full w-4 h-4 flex items-center justify-center font-bold border border-symbio-red">
+                  {chatNoLeidos > 9 ? '9+' : chatNoLeidos}
+                </span>
+              </a>
+            )}
             <a href="/guia-rapida.html" target="_blank" rel="noopener noreferrer"
               className="p-1.5 rounded-lg hover:bg-symbio-beige text-gray-400"
               title="Ayuda">
