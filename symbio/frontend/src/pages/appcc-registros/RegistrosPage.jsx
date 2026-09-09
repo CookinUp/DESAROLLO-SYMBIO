@@ -147,7 +147,8 @@ export default function RegistrosPage() {
         productoLimpieza: form.productoLimpieza || null, 
         metodoLimpieza: form.metodoLimpieza || null, 
         verificadoPor: form.verificadoPor || null,
-        codigoEquipo: form.codigoEquipo || form.superficieZona || null
+        codigoEquipo: form.codigoEquipo || null,
+        nombreItem: form.nombreItem || null
       })
       toast.success('Registro guardado')
       setModal(null)
@@ -244,6 +245,7 @@ export default function RegistrosPage() {
                         return <span>🌡️ {r.temperatura}°C</span>
                       })()}
                       {r.valor_numerico !== null && <span>📊 {r.valor_numerico}</span>}
+                      {r.nombre_item && <span>🍲 {r.nombre_item}</span>}
                       {r.codigo_equipo && <span>📍 {r.codigo_equipo}</span>}
                       {r.producto_limpieza && <span>🧴 {r.producto_limpieza}</span>}
                       {r.metodo_limpieza && <span>⚙️ {r.metodo_limpieza}</span>}
@@ -388,7 +390,7 @@ export default function RegistrosPage() {
                     <p className="text-xs font-semibold text-cyan-800 uppercase tracking-wide">🌡️ Datos de abatimiento</p>
                     <div>
                       <label className="label text-xs">Producto abatido</label>
-                      <input type="text" placeholder="Ej: Caldo de pollo, Crema de verduras..." value={form.superficieZona||''} onChange={e=>setForm(f=>({...f,superficieZona:e.target.value}))} className="input-field text-sm" />
+                      <input type="text" placeholder="Ej: Caldo de pollo, Crema de verduras..." value={form.nombreItem||''} onChange={e=>setForm(f=>({...f,nombreItem:e.target.value}))} className="input-field text-sm" />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
@@ -696,7 +698,7 @@ export default function RegistrosPage() {
                   </div>
                   <div>
                     <label className="label text-xs">Producto *</label>
-                    <input type="text" placeholder="Nombre del producto recibido" value={form.superficieZona||''} onChange={e=>setForm(f=>({...f,superficieZona:e.target.value}))} className="input-field text-sm" />
+                    <input type="text" placeholder="Nombre del producto recibido" value={form.nombreItem||''} onChange={e=>setForm(f=>({...f,nombreItem:e.target.value}))} className="input-field text-sm" />
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
@@ -763,7 +765,7 @@ export default function RegistrosPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                       <label className="label text-xs">Producto fabricado *</label>
-                      <input type="text" placeholder="Nombre del producto terminado" value={form.superficieZona||''} onChange={e=>setForm(f=>({...f,superficieZona:e.target.value}))} className="input-field text-sm" />
+                      <input type="text" placeholder="Nombre del producto terminado" value={form.nombreItem||''} onChange={e=>setForm(f=>({...f,nombreItem:e.target.value}))} className="input-field text-sm" />
                     </div>
                     <div>
                       <label className="label text-xs">Lote final asignado</label>
@@ -1090,7 +1092,7 @@ export default function RegistrosPage() {
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="label text-xs">Producto / Proveedor *</label>
-                      <input type="text" placeholder="Ej: Pescado fresco — Proveedor X" value={form.superficieZona||''} onChange={e=>setForm(f=>({...f,superficieZona:e.target.value}))} className="input-field text-sm" />
+                      <input type="text" placeholder="Ej: Pescado fresco — Proveedor X" value={form.nombreItem||''} onChange={e=>setForm(f=>({...f,nombreItem:e.target.value}))} className="input-field text-sm" />
                     </div>
                     <div>
                       <label className="label text-xs">Temperatura recepción (°C)</label>
