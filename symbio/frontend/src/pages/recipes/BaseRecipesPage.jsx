@@ -96,12 +96,25 @@ export default function BaseRecipesPage() {
       setIngredients((res.data.ingredients || []).map(i => {
         const prod = prodList.find(p => p.id === parseInt(i.product_id))
         const isNF = prod && NON_FOOD_FAMILIES.includes(parseInt(prod.family_legacy_id))
+        // Usar precio actual del producto/subreceta en lugar del guardado en BD
+        let currentUnitCost = parseFloat(i.unit_price || i.unit_cost || 0)
+        if (i.sub_recipe_id) {
+          // Subreceta: buscar net_cost_per_unit actualizado
+          const subR = (metaR?.data?.sub_recipes || []).find(sr => sr.id === parseInt(i.sub_recipe_id))
+          if (subR?.net_cost_per_unit) currentUnitCost = parseFloat(subR.net_cost_per_unit)
+        } else if (prod?.real_unit_cost) {
+          // Producto: usar precio actual
+          currentUnitCost = parseFloat(prod.real_unit_cost)
+        }
+        const qty = parseFloat(i.quantity || 0)
+        const waste = parseFloat(i.waste_percent || 0)
+        const gross = waste > 0 ? qty / (1 - waste / 100) : qty
         return {
           _type: i.sub_recipe_id ? 'subrecipe' : (isNF ? 'nonfood' : 'product'),
           productId: i.product_id || '', subRecipeId: i.sub_recipe_id || '',
           quantity: i.quantity || 0, unit: i.unit || '',
-          wastePercent: i.waste_percent || 0, unitCost: i.unit_price || i.unit_cost || 0,
-          cost: i.cost || 0, ingredientName: i.ingredient_name || ''
+          wastePercent: i.waste_percent || 0, unitCost: currentUnitCost,
+          cost: parseFloat((gross * currentUnitCost).toFixed(4)), ingredientName: i.ingredient_name || ''
         }
       }))
       setAppcc((res.data.appcc || []).map(a => ({

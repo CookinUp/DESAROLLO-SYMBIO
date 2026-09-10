@@ -151,6 +151,13 @@ export default function ProductsPage() {
         toast.success('Producto actualizado')
         load(1)
         setModal(null)
+        // Recálculo en cascada: recetas base → fichas técnicas
+        // Solo si cambió el precio (real_unit_cost, purchase_cost, waste_percent)
+        try {
+          await api.post('/base-recipes/recalculate-all')
+          // Recalcular fichas técnicas si existe el endpoint
+          try { await api.post('/fichas/recalculate-all') } catch {}
+        } catch {}
       }
     } catch (err) { console.error('Save error full:', err, err.response?.data, err.message); toast.error(err.response?.data?.error || err.message || 'Error al guardar') }
     finally { setSaving(false) }

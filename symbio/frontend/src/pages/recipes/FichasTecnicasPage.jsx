@@ -141,13 +141,29 @@ export default function FichasTecnicasPage() {
         vatRate: d.vat_rate ?? 10, isVegan: !!d.is_vegan,
         noOfficialAllergens: !!d.no_official_allergens, notes: d.notes || ''
       })
-      setIngredients((d.ingredients || []).map(i => ({
-        id: i.id, productId: i.product_id || '', subRecipeId: i.sub_recipe_id || '',
-        ingredientName: i.ingredient_name || '', ingredientUnit: i.ingredient_unit || '',
-        quantity: i.quantity, unit: i.unit || '', unitCost: i.unit_cost || i.current_unit_cost || 0,
-        lineCost: i.line_cost || 0, wastePercent: i.waste_percent || 0,
-        type: i.sub_recipe_id ? 'subrecipe' : (() => { const p = (meta.products||[]).find(pr=>pr.id===parseInt(i.product_id)); return p && NON_FOOD_FAMILIES.includes(parseInt(p.family_legacy_id)) ? 'nonfood' : 'product' })()
-      })))
+      setIngredients((d.ingredients || []).map(i => {
+        // Usar precio actual del producto/subreceta en lugar del guardado en BD
+        let currentUnitCost = parseFloat(i.unit_cost || i.current_unit_cost || 0)
+        if (i.sub_recipe_id) {
+          // Subreceta: buscar net_cost_per_unit actualizado
+          const subR = (d.base_recipes || []).find(br => br.base_recipe_id === i.sub_recipe_id)
+          if (subR?.net_cost_per_unit) currentUnitCost = parseFloat(subR.net_cost_per_unit)
+        } else if (i.product_id) {
+          // Producto: buscar real_unit_cost actualizado
+          const prod = (meta.products || []).find(pr => pr.id === parseInt(i.product_id))
+          if (prod?.real_unit_cost) currentUnitCost = parseFloat(prod.real_unit_cost)
+        }
+        const type = i.sub_recipe_id ? 'subrecipe' : (() => {
+          const p = (meta.products||[]).find(pr=>pr.id===parseInt(i.product_id))
+          return p && NON_FOOD_FAMILIES.includes(parseInt(p.family_legacy_id)) ? 'nonfood' : 'product'
+        })()
+        return {
+          id: i.id, productId: i.product_id || '', subRecipeId: i.sub_recipe_id || '',
+          ingredientName: i.ingredient_name || '', ingredientUnit: i.ingredient_unit || '',
+          quantity: i.quantity, unit: i.unit || '', unitCost: currentUnitCost,
+          lineCost: i.line_cost || 0, wastePercent: i.waste_percent || 0, type
+        }
+      }))
       setBaseRecipes((d.base_recipes || []).map(b => ({ id: b.id, baseRecipeId: b.base_recipe_id, recipeName: b.recipe_name, netUnit: b.net_unit, netCostPerUnit: b.net_cost_per_unit })))
       setMiseEnPlace((d.mise_en_place || []).map(m => ({ id: m.id, tipo: m.tipo || 'preparacion', elaboration: m.elaboration, conservation: m.conservation || '', observations: m.observations || '' })))
       setAppcc((d.appcc || []).map(a => ({ id: a.id, elaborationName: a.elaboration_name || '', step: a.step || '', temperature: a.temperature || '', tableColor: a.table_color || '', isCritical: !!a.is_critical, timeSpec: a.time_spec || '', correctiveMeasures: a.corrective_measures || '' })))
@@ -166,8 +182,14 @@ export default function FichasTecnicasPage() {
 
   // Calcular PVP en tiempo real
   const calcPvp = () => {
-    const totalIng = ingredients.reduce((s, i) => s + (parseFloat(i.lineCost) || 0), 0)
-    // NF items are already included in ingredients (type === 'nonfood')
+    // Calcular lineCost en tiempo real desde unitCost y quantity (no usar lineCost guardado)
+    const totalIng = ingredients.reduce((s, i) => {
+      const qty = parseFloat(i.quantity) || 0
+      const waste = parseFloat(i.wastePercent) || 0
+      const uc = parseFloat(i.unitCost) || 0
+      const gross = waste > 0 ? qty / (1 - waste / 100) : qty
+      return s + (gross * uc)
+    }, 0)
     // Extra manual non-food cost from field
     const extraNF = parseFloat(watchNonFood) || 0
     const total = totalIng + extraNF
@@ -178,7 +200,13 @@ export default function FichasTecnicasPage() {
     const vat = parseFloat(watchVat) || 10
     const pvpVat = pvp * (1 + vat / 100)
     // NF breakdown for display
-    const nfCost = ingredients.filter(i => i.type === 'nonfood').reduce((s, i) => s + (parseFloat(i.lineCost) || 0), 0) + extraNF
+    const nfCost = ingredients.filter(i => i.type === 'nonfood').reduce((s, i) => {
+      const qty = parseFloat(i.quantity) || 0
+      const waste = parseFloat(i.wastePercent) || 0
+      const uc = parseFloat(i.unitCost) || 0
+      const gross = waste > 0 ? qty / (1 - waste / 100) : qty
+      return s + (gross * uc)
+    }, 0) + extraNF
     return { total: total.toFixed(2), cpp: cpp.toFixed(2), pvp: pvp.toFixed(2), pvpVat: pvpVat.toFixed(2), grossMargin: (pvp - cpp).toFixed(2), nfCost: nfCost.toFixed(2) }
   }
 
@@ -474,11 +502,11 @@ export default function FichasTecnicasPage() {
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 mb-2">
                 <div className="min-w-0 flex-1">
                   <h2 className="text-lg font-bold truncate">{modal === 'create' ? 'Nueva Ficha Técnica' : `Editar: '${modal.name}'`}</h2>
-                  {modal !== 'create' && calcResult && (
+                  {modal !== 'create' && (
                     <div className="flex flex-wrap gap-3 text-sm mt-1">
-                      <span className="text-green-700 font-semibold">Coste/p: {parseFloat(calcResult.costPerPortion || 0).toFixed(2)} €</span>
-                      <span className="text-symbio-red font-semibold">PVP: {parseFloat(calcResult.pvp || 0).toFixed(2)} €</span>
-                      <span className="text-symbio-red font-semibold">+IVA: {parseFloat(calcResult.pvpWithVat || 0).toFixed(2)} €</span>
+                      <span className="text-green-700 font-semibold">Coste/p: {pvpCalc.cpp} €</span>
+                      <span className="text-symbio-red font-semibold">PVP: {pvpCalc.pvp} €</span>
+                      <span className="text-symbio-red font-semibold">+IVA: {pvpCalc.pvpVat} €</span>
                     </div>
                   )}
                 </div>
