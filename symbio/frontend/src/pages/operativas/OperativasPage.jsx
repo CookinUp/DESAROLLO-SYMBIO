@@ -139,6 +139,23 @@ export default function OperativasPage() {
   const [miseDisponibles, setMiseDisponibles] = useState([])
   const [catalogoLimpiezas, setCatalogoLimpiezas] = useState([])
   const [etiquetaModal, setEtiquetaModal] = useState(null) // { tarea, cantidad, caducidad }
+  const [colaModal, setColaModal] = useState(false)
+  const [posicionInicio, setPosicionInicio] = useState(1)
+  const [cola, setCola] = useState([])
+
+  const colaKey = activeOp ? `etiqueta_cola_${activeOp.restaurant_id}` : null
+  const getCola = () => { try { return JSON.parse(localStorage.getItem(colaKey) || '[]') } catch { return [] } }
+  const refreshCola = () => { if (colaKey) setCola(getCola()) }
+  const addToCola = (tarea, cantidad, caducidad) => {
+    const c = getCola()
+    const idx = c.findIndex(e => e.tareaId === tarea.id)
+    if (idx >= 0) { c[idx].cantidad += cantidad; if (caducidad) c[idx].caducidad = caducidad }
+    else c.push({ tareaId: tarea.id, nombre: tarea.nombre, cantidad, caducidad: caducidad || '', conservacion: tarea.conservacion || '', restaurante: tarea.restaurant_name || '' })
+    localStorage.setItem(colaKey, JSON.stringify(c)); refreshCola()
+  }
+  const removeFromCola = (tareaId) => { const c = getCola().filter(e => e.tareaId !== tareaId); localStorage.setItem(colaKey, JSON.stringify(c)); refreshCola() }
+  const clearCola = () => { localStorage.removeItem(colaKey); setCola([]) }
+  const totalColaEtiquetas = cola.reduce((s, e) => s + (e.cantidad || 1), 0)
   const [miseSeleccionadas, setMiseSeleccionadas] = useState(new Set())
   const [filterPartida, setFilterPartida] = useState('')
   const [partidasMise, setPartidasMise] = useState([])
@@ -240,12 +257,12 @@ export default function OperativasPage() {
     finally { setSaving(false) }
   }
 
-  const imprimirEtiqueta = (tarea, cantidad = 1, caducidad = '', formato = 'etiqueta') => {
+  const imprimirEtiqueta = (tarea, cantidad = 1, caducidad = '', formato = 'etiqueta', posInicio = 1) => {
     const token = localStorage.getItem('accessToken')
     // Registrar impresión en BD
     api.post(`/operativas/etiqueta/${tarea.id}`, { cantidad, caducidadManual: caducidad }).catch(() => {})
     // Abrir ventana de impresión
-    const url = `/api/operativas/etiqueta/${tarea.id}?token=${token}&cantidad=${cantidad}&formato=${formato || 'etiqueta'}${caducidad ? '&caducidad=' + caducidad : ''}`
+    const url = `/api/operativas/etiqueta/${tarea.id}?token=${token}&cantidad=${cantidad}&formato=${formato || 'etiqueta'}${caducidad ? '&caducidad=' + caducidad : ''}${posInicio > 1 ? '&posicion=' + posInicio : ''}`
     window.open(url, '_blank')
     // Actualizar estado local
     setTareas(prev => prev.map(t => t.id === tarea.id ? { ...t, etiqueta_impresa: 1, etiqueta_cantidad: cantidad } : t))
@@ -259,20 +276,28 @@ export default function OperativasPage() {
       setTareas(prev => prev.map(t => t.id === tareaId ? { ...t, estado } : t))
       // Al completar producción → SUMAR al stock (entrada)
       if (estado === 'completado' && tarea?.tipo === 'produccion' && tarea?.base_recipe_id && tarea?.cantidad > 0) {
+        // Determinar ubicación según conservación de la tarea
+        const ubicacionAuto = tarea.congelado ? 'congelador' : tarea.frioPositivo ? 'camara' : tarea.conservacion?.toLowerCase().includes('congel') ? 'congelador' : 'camara'
+        // Generar lote automático
+        const prefix = (activeOp?.restaurant_name || 'SB').replace(/[^A-Za-z]/g,'').substring(0,2).toUpperCase()
+        const loteAuto = `${prefix}-${new Date().toISOString().slice(0,10).replace(/-/g,'')}-${String(tarea.id).padStart(4,'0')}`
         try {
           await api.post('/semielaborados', {
             restaurantId: activeOp.restaurant_id,
             baseRecipeId: tarea.base_recipe_id,
             cantidad: tarea.cantidad,
-            ubicacion: 'camara',
+            ubicacion: ubicacionAuto,
             fechaProduccion: new Date().toISOString().split('T')[0],
+            fechaCaducidad: tarea.caducidad || null,
+            lote: loteAuto,
+            notas: tarea.conservacion || '',
           })
           toast.success(`✅ +${tarea.cantidad} ${tarea.unidad || ''} de "${tarea.nombre}" añadido al stock`)
         } catch {}
       }
       // Al completar elaboración → preguntar si imprimir etiqueta
       if (estado === 'completado' && tarea && ['mise_en_place', 'produccion'].includes(tarea.tipo)) {
-        setTimeout(() => setEtiquetaModal({ tarea: { ...tarea, estado: 'completado' }, cantidad: 1, caducidad: '', formato: 'etiqueta' }), 200)
+        setTimeout(() => setEtiquetaModal({ tarea: { ...tarea, estado: 'completado' }, cantidad: 1, caducidad: tarea.caducidad || '', formato: 'etiqueta' }), 200)
       }
     } catch { toast.error('Error actualizando estado') }
   }
@@ -480,6 +505,83 @@ export default function OperativasPage() {
 
   const progreso = tareas.length > 0 ? Math.round(tareas.filter(t => t.estado === 'completado').length / tareas.length * 100) : 0
 
+  // Modal de Cola A4
+  const colaPortal = colaModal ? createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setColaModal(false)} />
+      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 animate-slide-up max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="font-bold text-lg flex items-center gap-2">📋 Cola A4
+            <span className="bg-amber-100 text-amber-700 text-sm font-bold px-2 py-0.5 rounded-full">{totalColaEtiquetas} etiquetas</span>
+          </h3>
+          <button onClick={() => setColaModal(false)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+        </div>
+        <div className="space-y-2 mb-4 max-h-40 overflow-y-auto">
+          {cola.length === 0 ? (
+            <p className="text-gray-400 text-sm text-center py-4">La cola está vacía</p>
+          ) : cola.map((item, i) => (
+            <div key={i} className="flex items-center gap-3 bg-gray-50 rounded-xl p-3">
+              <div className="flex-1 min-w-0">
+                <p className="font-semibold text-sm truncate">{item.nombre}</p>
+                <p className="text-xs text-gray-500">{item.conservacion}{item.caducidad ? ` · Caduca: ${new Date(item.caducidad).toLocaleDateString('es-ES')}` : ''}</p>
+              </div>
+              <span className="bg-symbio-red text-white text-xs font-bold px-2 py-1 rounded-lg">×{item.cantidad}</span>
+              <button onClick={() => removeFromCola(item.tareaId)} className="text-gray-400 hover:text-red-500 text-lg">✕</button>
+            </div>
+          ))}
+        </div>
+        <div className="bg-gray-50 rounded-xl p-3 mb-4">
+          <p className="text-xs font-semibold text-gray-600 mb-2 uppercase tracking-wide">Vista previa hoja A4 (10 posiciones)</p>
+          <div className="grid grid-cols-5 gap-1">
+            {Array.from({length: 10}, (_, i) => {
+              const pos = i + 1
+              const enCola = pos >= posicionInicio && pos < posicionInicio + totalColaEtiquetas
+              const usada = pos < posicionInicio
+              return (
+                <div key={i} className={`h-8 rounded border-2 flex items-center justify-center text-xs font-bold transition-colors ${usada ? 'bg-gray-200 border-gray-300 text-gray-400' : enCola ? 'bg-symbio-red border-symbio-red text-white' : 'bg-white border-gray-200 text-gray-300'}`}>
+                  {usada ? '✗' : enCola ? '🏷️' : pos}
+                </div>
+              )
+            })}
+          </div>
+          <div className="flex gap-3 mt-2 text-xs text-gray-500">
+            <span className="flex items-center gap-1"><span className="w-3 h-3 bg-gray-200 rounded inline-block"></span> Usada</span>
+            <span className="flex items-center gap-1"><span className="w-3 h-3 bg-symbio-red rounded inline-block"></span> Se imprimirá</span>
+            <span className="flex items-center gap-1"><span className="w-3 h-3 bg-white border border-gray-200 rounded inline-block"></span> Libre</span>
+          </div>
+        </div>
+        <div className="mb-4">
+          <label className="label">Empezar desde la posición</label>
+          <div className="flex gap-1 flex-wrap">
+            {Array.from({length: 10}, (_, i) => i + 1).map(p => (
+              <button key={p} onClick={() => setPosicionInicio(p)}
+                className={`w-9 h-9 rounded-lg border-2 text-sm font-bold transition-colors ${posicionInicio === p ? 'border-symbio-red bg-red-50 text-symbio-red' : 'border-gray-200 text-gray-500 hover:border-gray-400'}`}>
+                {p}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-gray-400 mt-1">Útil si ya tienes etiquetas usadas en la hoja</p>
+        </div>
+        {totalColaEtiquetas + posicionInicio - 1 > 10 && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4 text-xs text-amber-800">
+            ⚠️ Necesitarás {Math.ceil((totalColaEtiquetas + posicionInicio - 1) / 10)} hojas A4
+          </div>
+        )}
+        <div className="flex gap-2">
+          <button onClick={() => { clearCola(); setColaModal(false) }} className="btn-secondary flex-1 text-xs">🗑️ Vaciar cola</button>
+          <button onClick={() => {
+            const token = localStorage.getItem('accessToken')
+            const params = cola.map(item => `items[]=${item.tareaId}:${item.cantidad}:${encodeURIComponent(item.caducidad || '')}`).join('&')
+            window.open(`/api/operativas/etiqueta-cola?token=${token}&${params}&posicion=${posicionInicio}`, '_blank')
+            clearCola(); setColaModal(false)
+          }} className="btn-primary flex-1 text-xs">
+            🖨️ Imprimir cola ({totalColaEtiquetas})
+          </button>
+        </div>
+      </div>
+    </div>
+  , document.body) : null
+
   // Modal de etiquetas como portal (encima de todo, kanban oscurecido)
   const etiquetaPortal = etiquetaModal ? createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
@@ -593,10 +695,24 @@ export default function OperativasPage() {
         </div>
         <div className="flex gap-2">
           <button onClick={() => setEtiquetaModal(null)} className="btn-secondary flex-1">Cancelar</button>
-          <button onClick={() => imprimirEtiqueta(etiquetaModal.tarea, etiquetaModal.cantidad, etiquetaModal.caducidad, etiquetaModal.formato)}
-            className="btn-primary flex-1">
-            🖨️ Imprimir {etiquetaModal.cantidad} etiqueta{etiquetaModal.cantidad > 1 ? 's' : ''}
-          </button>
+          {(etiquetaModal.formato || 'etiqueta') === 'a4' ? (<>
+            <button onClick={() => {
+              addToCola(etiquetaModal.tarea, etiquetaModal.cantidad, etiquetaModal.caducidad)
+              setEtiquetaModal(null)
+              toast.success(`${etiquetaModal.cantidad} etiqueta${etiquetaModal.cantidad > 1 ? 's' : ''} añadida${etiquetaModal.cantidad > 1 ? 's' : ''} a la cola A4`)
+            }} className="btn-secondary flex-1 text-xs">
+              📋 Añadir a cola A4
+            </button>
+            <button onClick={() => imprimirEtiqueta(etiquetaModal.tarea, etiquetaModal.cantidad, etiquetaModal.caducidad, etiquetaModal.formato)}
+              className="btn-primary flex-1 text-xs">
+              🖨️ Imprimir ahora
+            </button>
+          </>) : (
+            <button onClick={() => imprimirEtiqueta(etiquetaModal.tarea, etiquetaModal.cantidad, etiquetaModal.caducidad, etiquetaModal.formato)}
+              className="btn-primary flex-1">
+              🖨️ Imprimir {etiquetaModal.cantidad} etiqueta{etiquetaModal.cantidad > 1 ? 's' : ''}
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -635,6 +751,13 @@ export default function OperativasPage() {
             }} className="btn-secondary btn-sm text-xs flex items-center gap-1"><RefreshCw size={12}/>Cargar carta</button>}
           {canEdit && <button onClick={openNewTarea} className="btn-primary btn-sm text-xs flex items-center gap-1"><Plus size={12}/>Tarea</button>}
           <button onClick={() => setActiveKanbanTab(t => t === 'kanban' ? 'stock' : 'kanban')} className="btn-secondary btn-sm text-xs flex items-center gap-1"><Package size={12}/>{activeKanbanTab === 'kanban' ? 'Stock' : 'Kanban'}</button>
+          {totalColaEtiquetas > 0 && (
+            <button onClick={() => { refreshCola(); setColaModal(true) }}
+              className="btn-sm text-xs flex items-center gap-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg px-2 py-1">
+              📋 Cola A4
+              <span className="bg-white text-amber-600 font-bold text-xs rounded-full w-5 h-5 flex items-center justify-center ml-1">{totalColaEtiquetas}</span>
+            </button>
+          )}
           <button onClick={openPdf} className="btn-outline btn-sm text-xs flex items-center gap-1 border-white text-white hover:bg-white hover:text-black"><Printer size={12}/>PDF</button>
         </div>
       </div>
@@ -926,6 +1049,7 @@ export default function OperativasPage() {
           </div>
         </div>
       )}
+      {colaPortal}
       {etiquetaPortal}
     </div>
   )

@@ -18,8 +18,10 @@ const PRIORIDAD_CONFIG = {
 }
 
 function AlertaBadge({ diasCad, stockActual, stockMin }) {
+  if (diasCad !== null && diasCad <= 0) return <span className="badge bg-red-200 text-red-800 text-xs font-bold">🚨 CADUCADO</span>
   if (diasCad !== null && diasCad <= 2) return <span className="badge bg-red-100 text-red-700 text-xs">⚠️ Cad. {diasCad}d</span>
   if (diasCad !== null && diasCad <= 5) return <span className="badge bg-yellow-100 text-yellow-700 text-xs">⏰ Cad. {diasCad}d</span>
+  if (diasCad !== null && diasCad <= 10) return <span className="badge bg-amber-50 text-amber-700 text-xs">📅 Cad. {diasCad}d</span>
   if (stockMin > 0 && stockActual <= stockMin) return <span className="badge bg-orange-100 text-orange-700 text-xs">📉 Stock bajo</span>
   return null
 }
@@ -302,7 +304,7 @@ export default function SemielaboradosTab({ restaurantId, cartaId }) {
                 const UbIcon = ub.icon
                 const pctStock = item.cantidad_minima > 0 ? (item.cantidad_disponible / item.cantidad_minima) * 100 : 200
                 return (
-                  <div key={item.id} className={`bg-white rounded-xl border-2 p-3 ${item.dias_caducidad !== null && item.dias_caducidad <= 2 ? 'border-red-300' : item.dias_caducidad !== null && item.dias_caducidad <= 5 ? 'border-yellow-300' : item.cantidad_minima > 0 && item.cantidad_disponible < item.cantidad_minima ? 'border-red-400' : item.cantidad_minima > 0 && item.cantidad_disponible < item.cantidad_minima * 1.5 ? 'border-orange-300' : 'border-gray-100'}`}>
+                  <div key={item.id} className={`bg-white rounded-xl border-2 p-3 ${item.dias_caducidad !== null && item.dias_caducidad <= 0 ? 'border-red-500 bg-red-50' : item.dias_caducidad !== null && item.dias_caducidad <= 2 ? 'border-red-300' : item.dias_caducidad !== null && item.dias_caducidad <= 5 ? 'border-yellow-300' : item.dias_caducidad !== null && item.dias_caducidad <= 10 ? 'border-amber-200' : item.cantidad_minima > 0 && item.cantidad_disponible < item.cantidad_minima ? 'border-red-400' : item.cantidad_minima > 0 && item.cantidad_disponible < item.cantidad_minima * 1.5 ? 'border-orange-300' : 'border-gray-100'}`}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -314,17 +316,19 @@ export default function SemielaboradosTab({ restaurantId, cartaId }) {
                           {item.fecha_caducidad && <span>Cad: {new Date(item.fecha_caducidad).toLocaleDateString('es-ES')}</span>}
                           {item.lote && <span>Lote: {item.lote}</span>}
                         </div>
-                        {item.cantidad_minima > 0 && (
-                          <div className="mt-2">
+                        <div className="mt-2">
                             <div className="flex justify-between text-xs text-gray-400 mb-0.5">
                               <span>Stock: {fmt3(item.cantidad_disponible)} {item.unidad}</span>
-                              <span>Mín: {fmt3(item.cantidad_minima)} {item.unidad}</span>
+                              {item.cantidad_minima > 0 && <span>Mín: {fmt3(item.cantidad_minima)} {item.unidad}</span>}
                             </div>
                             <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                              <div className={`h-full rounded-full ${pctStock < 100 ? 'bg-red-500' : pctStock < 150 ? 'bg-orange-400' : pctStock < 200 ? 'bg-yellow-400' : 'bg-green-500'}`} style={{width:`${Math.min(100,pctStock)}%`}}/>
+                              {item.cantidad_minima > 0 ? (
+                                <div className={`h-full rounded-full ${pctStock < 100 ? 'bg-red-500' : pctStock < 150 ? 'bg-orange-400' : pctStock < 200 ? 'bg-yellow-400' : 'bg-green-500'}`} style={{width:`${Math.min(100,pctStock)}%`}}/>
+                              ) : (
+                                <div className="h-full rounded-full bg-green-400" style={{width:'100%'}}/>
+                              )}
                             </div>
                           </div>
-                        )}
                       </div>
                       <div className="text-right flex-shrink-0">
                         <p className="text-xl font-bold text-symbio-black">{fmt3(item.cantidad_disponible)}</p>
