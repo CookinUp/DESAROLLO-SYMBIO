@@ -60,11 +60,32 @@ if($method==='GET'){
         Database::run('UPDATE operativa_tareas SET lote=? WHERE id=?',[$lote,$tareaId]);
     }
     
-    // Alérgenos de la receta base si tiene
+    // Alérgenos: buscar por receta base si tiene, si no buscar por nombre del producto
     $alergenos=[];
     if($tarea['base_recipe_id']){
+        // Alérgenos de los ingredientes de la receta base
         $ings=Database::all("SELECT DISTINCT a.name,a.icon_file FROM base_recipe_ingredients bri JOIN products p ON bri.product_id=p.id JOIN product_allergens pa ON pa.product_id=p.id JOIN allergens a ON pa.allergen_id=a.id WHERE bri.base_recipe_id=? AND pa.contains=1",[$tarea['base_recipe_id']]);
         $alergenos=$ings;
+    }
+    // Si no hay alérgenos (mise en place sin receta), buscar por nombre del producto/elaboración
+    if(empty($alergenos) && !empty($tarea['nombre'])){
+        // Buscar producto por nombre exacto o similar
+        $prod=Database::get("SELECT id FROM products WHERE (name=? OR name LIKE ?) AND is_active=1 LIMIT 1",
+            [$tarea['nombre'],'%'.substr($tarea['nombre'],0,15).'%']);
+        if($prod){
+            $ings2=Database::all("SELECT DISTINCT a.name,a.icon_file FROM product_allergens pa JOIN allergens a ON pa.allergen_id=a.id WHERE pa.product_id=? AND pa.contains=1",[$prod['id']]);
+            if(!empty($ings2)) $alergenos=$ings2;
+        }
+        // Si aún no hay, buscar en recetas base por nombre
+        if(empty($alergenos)){
+            $clientId=(int)($user['clientId']??0);
+            $recipe=Database::get("SELECT id FROM base_recipes WHERE name=? AND client_id=? AND is_active=1 LIMIT 1",
+                [$tarea['nombre'],$clientId]);
+            if($recipe){
+                $ings3=Database::all("SELECT DISTINCT a.name,a.icon_file FROM base_recipe_ingredients bri JOIN products p ON bri.product_id=p.id JOIN product_allergens pa ON pa.product_id=p.id JOIN allergens a ON pa.allergen_id=a.id WHERE bri.base_recipe_id=? AND pa.contains=1",[$recipe['id']]);
+                if(!empty($ings3)) $alergenos=$ings3;
+            }
+        }
     }
     
     // Datos para QR
