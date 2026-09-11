@@ -101,7 +101,9 @@ if($method==='GET'){
     }
     
     // QR
-    $qrUrl='https://api.qrserver.com/v1/create-qr-code/?size=80x80&data='.urlencode($qrData);
+    // QR apunta a página pública de trazabilidad
+    $qrPublicUrl='https://symbio.cookinup.es/api/etiqueta-publica?lote='.urlencode($lote);
+    $qrUrl='https://api.qrserver.com/v1/create-qr-code/?size=200x200&data='.urlencode($qrPublicUrl);
     
     // Logos HTML
     // Logo restaurante prominente + symbio
@@ -112,35 +114,56 @@ if($method==='GET'){
         $logosHtml='<img src="'.$logoSymbio.'" style="height:20px;object-fit:contain" onerror="this.style.display=\'none\'">';
     }
     
-    // Generar N etiquetas
+    // Generar N etiquetas (acumular en array para paginar en A4)
     $etiquetasHtml='';
+    $etiquetaItems=[];
     for($i=0;$i<$cantidad;$i++){
-        $etiquetasHtml.='
+        $etiquetaItem='
         <div class="etiqueta">
-          <div class="header">
-            <div class="logos">'.$logosHtml.'</div>
-            <img src="'.$qrUrl.'" style="width:50px;height:50px" alt="QR">
+          <div class="etiqueta-inner">
+            <div class="etiqueta-left">
+              <div class="logos-small">'.$logosHtml.'</div>
+              <div class="nombre">'.htmlspecialchars($tarea['nombre']).'</div>
+              <div class="divider"></div>
+              <div class="grid2">
+                <div class="field"><span class="label">Lote</span><span class="value mono">'.$lote.'</span></div>
+                <div class="field"><span class="label">Elaborado</span><span class="value">'.($tarea['op_fecha']?date('d/m/Y',strtotime($tarea['op_fecha'])):'—').'</span></div>
+                <div class="field"><span class="label">Chef turno</span><span class="value">'.htmlspecialchars($chef?:' — ').'</span></div>
+                <div class="field"><span class="label">Caduca</span><span class="value caducidad">'.($caducidad?date('d/m/Y',strtotime($caducidad)):'___/___/______').'</span></div>
+              </div>
+              <div class="conserv" style="color:'.$conservColor.'">
+                '.$conservIcon.' '.htmlspecialchars($conserv?:' — ').($tempObj?' · '.$tempObj:'').'
+              </div>
+              <div class="restaurante">'.htmlspecialchars($tarea['restaurant_name']?:'').'</div>
+              '.($alergenosHtml?'<div class="alergenos">'.$alergenosHtml.'</div>':'<div class="sin-alergenos">✓ Sin alérgenos</div>').'
+            </div>
+            <div class="etiqueta-qr">
+              <img src="'.$qrUrl.'" style="width:82px;height:82px;display:block" alt="QR">
+              <div style="font-size:5.5px;text-align:center;color:#9ca3af;margin-top:2px;line-height:1.3">Escanea<br>para info</div>
+            </div>
           </div>
-          <div class="nombre">'.htmlspecialchars($tarea['nombre']).'</div>
-          <div class="divider"></div>
-          <div class="grid2">
-            <div class="field"><span class="label">Lote</span><span class="value mono">'.$lote.'</span></div>
-            <div class="field"><span class="label">Elaborado</span><span class="value">'.($tarea['op_fecha']?date('d/m/Y',strtotime($tarea['op_fecha'])):'—').'</span></div>
-            <div class="field"><span class="label">Chef turno</span><span class="value">'.htmlspecialchars($chef?:' — ').'</span></div>
-            <div class="field"><span class="label">Caduca</span><span class="value caducidad">'.($caducidad?date('d/m/Y',strtotime($caducidad)):'___/___/______').'</span></div>
-          </div>
-          <div class="conserv" style="color:'.$conservColor.'">
-            '.$conservIcon.' '.htmlspecialchars($conserv?:' — ').($tempObj?' · '.$tempObj:'').'
-          </div>
-          <div class="restaurante">'.htmlspecialchars($tarea['restaurant_name']??'').'</div>
-          '.($alergenosHtml?'<div class="alergenos">'.$alergenosHtml.'</div>':'<div class="sin-alergenos">✓ Sin alérgenos declarados</div>').'
         </div>';
+        $etiquetaItems[]=$etiquetaItem;
+        $etiquetasHtml.=$etiquetaItem;
+    }
+    // Paginar para A4: grupos de 10 etiquetas por página
+    if($formato==='a4'){
+        $chunks=array_chunk($etiquetaItems,10);
+        $pagesHtml='';
+        foreach($chunks as $chunk){
+            $pagesHtml.='<div class="page">'.implode('',$chunk).'</div>';
+        }
+    }else{
+        $pagesHtml='<div class="page">'.$etiquetasHtml.'</div>';
     }
     
-    // CSS según formato
+        // CSS según formato
     if($formato==='a4'){
-        // A4: 10 etiquetas por hoja (2 columnas x 5 filas) - 10x5cm
-        $pageStyle='@page{size:A4;margin:5mm;} body{background:#fff;} .page{display:grid;grid-template-columns:1fr 1fr;gap:3mm;} .etiqueta{width:100%;height:47mm;border:1px solid #1a1a1a;border-radius:3px;padding:3px 5px;display:flex;flex-direction:column;gap:1px;page-break-inside:avoid;overflow:hidden;}';
+        // A4: 10 etiquetas por hoja (2 columnas x 5 filas) - Multi 3 Ref.10499 (99.1x57mm)
+        // Márgenes: top/bottom=6mm, left/right=5.9mm, sin gap entre etiquetas
+        // A4: márgenes en @page para que se repitan en TODAS las páginas
+        // Multi 3 Ref.10499: 99.1x57mm, 2 col x 5 filas, márgenes top/bottom=6mm, left/right=5.9mm
+        $pageStyle='@page{size:210mm 297mm;margin:6mm 5.9mm;} body{background:#fff;margin:0;padding:0;font-family:Arial,Helvetica,sans-serif;} .page{width:198.2mm;display:grid;grid-template-columns:99.1mm 99.1mm;grid-template-rows:57mm 57mm 57mm 57mm 57mm;gap:0;page-break-after:always;break-after:page;} .page:last-child{page-break-after:auto;break-after:auto;} .etiqueta{width:99.1mm;height:57mm;border:0.3px solid #ddd;padding:3px 5px;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;break-inside:avoid;page-break-inside:avoid;}';
     } else {
         // Impresora de etiquetas: una por página 10x5cm
         $pageStyle='@page{size:100mm 50mm;margin:0;} body{background:#fff;padding:0;} .page{display:block;} .etiqueta{width:100mm;height:50mm;border:none;border-radius:0;padding:5px 6px;display:flex;flex-direction:column;gap:2px;page-break-after:always;overflow:hidden;}';
@@ -151,25 +174,30 @@ if($method==='GET'){
 <title>Etiquetas — '.htmlspecialchars($tarea['nombre']).'</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:Arial,Helvetica,sans-serif;background:#f0f0f0;padding:8px;}
+body{font-family:Arial,Helvetica,sans-serif;}
 '.$pageStyle.'
+.etiqueta-inner{display:flex;flex-direction:row;gap:3px;height:100%;align-items:stretch;}
+.etiqueta-left{flex:1;display:flex;flex-direction:column;gap:1px;min-width:0;overflow:hidden;}
+.etiqueta-qr{display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;padding-left:3px;border-left:0.5px solid #e5e7eb;}
+.logos-small{display:flex;align-items:center;gap:3px;margin-bottom:1px;}
+.logos-small img{height:14px;object-fit:contain;}
 .header{display:flex;justify-content:space-between;align-items:flex-start;}
 .logos{display:flex;align-items:center;gap:4px;}
-.nombre{font-size:10px;font-weight:700;color:#1a1a1a;line-height:1.2;margin-top:2px;}
-.divider{height:1px;background:#e5e7eb;margin:2px 0;}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:1px 6px;}
+.nombre{font-size:11px;font-weight:700;color:#1a1a1a;line-height:1.2;margin-top:2px;}
+.divider{height:1px;background:#e5e7eb;margin:3px 0;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:2px 6px;}
 .field{display:flex;flex-direction:column;}
-.label{font-size:6px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.3px;}
-.value{font-size:8px;font-weight:600;color:#1a1a1a;}
-.value.mono{font-family:monospace;font-size:7px;color:#c0392b;}
+.label{font-size:6.5px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.3px;}
+.value{font-size:9px;font-weight:600;color:#1a1a1a;}
+.value.mono{font-family:monospace;font-size:8px;color:#c0392b;}
 .value.caducidad{color:#c0392b;}
-.conserv{font-size:8px;font-weight:600;margin-top:1px;}
-.restaurante{font-size:7px;color:#6b7280;}
-.alergenos{display:flex;flex-wrap:wrap;gap:1px;margin-top:1px;}
-.sin-alergenos{font-size:7px;color:#16a34a;margin-top:1px;}
-@media screen{.etiqueta{border:1.5px solid #1a1a1a;border-radius:6px;margin:4px;width:378px;height:189px;}}
+.conserv{font-size:9px;font-weight:600;margin-top:2px;}
+.restaurante{font-size:7.5px;color:#6b7280;}
+.alergenos{display:flex;flex-wrap:wrap;gap:2px;margin-top:2px;}
+.sin-alergenos{font-size:7.5px;color:#16a34a;margin-top:2px;}
+@media screen{.etiqueta{border:1.5px solid #1a1a1a;border-radius:4px;margin:2px;width:374px;height:215px;}}
 </style></head><body>
-<div class="page">'.$etiquetasHtml.'</div>
+'.$pagesHtml.'
 <script>window.onload=function(){window.print();}</script>
 </body></html>';
     exit;
