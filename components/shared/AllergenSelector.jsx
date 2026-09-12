@@ -1,0 +1,14 @@
+import { useState } from 'react'
+import { Plus, X } from 'lucide-react'
+export default function AllergenSelector({ allergens = [], selected = [], onChange }) {
+  const [open, setOpen] = useState(false)
+  const toggle = (allergen, type) => { const existing = selected.find(s => s.allergenId === allergen.id); if (existing) { if (existing[type]) onChange(selected.filter(s => s.allergenId !== allergen.id)); else onChange(selected.map(s => s.allergenId === allergen.id ? { ...s, contains: false, traces: false, mayContain: false, [type]: true } : s)) } else { onChange([...selected, { allergenId: allergen.id, contains: type === 'contains', traces: type === 'traces', mayContain: type === 'mayContain' }]) } }
+  const remove = (id) => onChange(selected.filter(s => s.allergenId !== id))
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">{selected.map(s => { const a = allergens.find(al => al.id === s.allergenId); if (!a) return null; const type = s.contains ? 'Contiene' : s.traces ? 'Trazas' : 'Puede contener'; const cls = s.contains ? 'bg-red-100 text-red-800' : s.traces ? 'bg-orange-100 text-orange-800' : 'bg-yellow-100 text-yellow-800'; return (<div key={s.allergenId} className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-medium ${cls}`}>{a.icon_file && <img src={`/assets/alergenos/${a.icon_file}`} alt={a.name} className="w-4 h-4 object-contain" onError={e => e.target.style.display='none'} />}<span>{a.name} — {type}</span><button onClick={() => remove(s.allergenId)} className="ml-1 hover:opacity-70"><X size={12} /></button></div>) })}</div>
+      <button type="button" onClick={() => setOpen(!open)} className="btn-outline btn-sm"><Plus size={14} />Añadir alérgeno</button>
+      {open && (<div className="border border-gray-200 rounded-xl p-4 bg-white shadow-symbio"><div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{allergens.map(a => { const sel = selected.find(s => s.allergenId === a.id); return (<div key={a.id} className="border border-gray-100 rounded-lg p-2"><div className="flex items-center gap-1.5 mb-2">{a.icon_file && <img src={`/assets/alergenos/${a.icon_file}`} alt={a.name} className="w-5 h-5 object-contain" onError={e => e.target.style.display='none'} />}<span className="text-xs font-medium text-gray-700">{a.name}</span></div><div className="flex gap-1">{[['contains','C','bg-red-500'],['traces','T','bg-orange-500'],['mayContain','P','bg-yellow-500']].map(([type, label, cls]) => (<button key={type} type="button" onClick={() => toggle(a, type)} className={`flex-1 text-xs py-0.5 rounded font-bold text-white transition-opacity ${cls} ${sel?.[type] ? 'opacity-100' : 'opacity-30 hover:opacity-60'}`}>{label}</button>))}</div></div>) })}</div><p className="text-xs text-gray-400 mt-2">C=Contiene · T=Trazas · P=Puede contener</p></div>)}
+    </div>
+  )
+}
