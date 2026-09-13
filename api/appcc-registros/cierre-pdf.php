@@ -15,7 +15,15 @@ $cierre=Database::get('SELECT cm.*,r.name as restaurant_name FROM appcc_cierres_
 
 $equipos=Database::all("SELECT ae.*,(SELECT COUNT(*) FROM appcc_registros ar WHERE ar.equipo_id=ae.id AND ar.mes_anio=?) as total_registros,(SELECT COUNT(*) FROM appcc_registros ar WHERE ar.equipo_id=ae.id AND ar.mes_anio=? AND ar.estado='correcto') as correctos,(SELECT COUNT(*) FROM appcc_registros ar WHERE ar.equipo_id=ae.id AND ar.mes_anio=? AND ar.estado='incidencia') as incidencias FROM appcc_equipos ae WHERE ae.restaurant_id=? AND ae.activo=1 ORDER BY ae.tipo,ae.nombre",[$mes,$mes,$mes,$restaurantId]);
 
-$registros=Database::all("SELECT ar.*,ae.nombre as equipo_nombre,ae.tipo as equipo_tipo FROM appcc_registros ar JOIN appcc_equipos ae ON ar.equipo_id=ae.id WHERE ar.restaurant_id=? AND ar.mes_anio=? AND ar.client_id=? ORDER BY ae.tipo,ae.nombre,ar.fecha,ar.hora",[$restaurantId,$mes,$clientId]);
+$registros=Database::all("SELECT ar.*,ae.nombre as equipo_nombre,ae.tipo as equipo_tipo,
+    COALESCE(NULLIF(ar.firmado_por_nombre,''),CONCAT(u.first_name,' ',u.last_name),'-') as firmado_por_nombre_real,
+    COALESCE(NULLIF(ar.validado_por_nombre,''),CONCAT(uv.first_name,' ',uv.last_name),'') as validado_por_nombre_real
+    FROM appcc_registros ar 
+    JOIN appcc_equipos ae ON ar.equipo_id=ae.id 
+    LEFT JOIN users u ON ar.firmado_por_id=u.id
+    LEFT JOIN users uv ON ar.validado_por_id=uv.id
+    WHERE ar.restaurant_id=? AND ar.mes_anio=? AND ar.client_id=? 
+    ORDER BY ae.tipo,ae.nombre,ar.fecha,ar.hora",[$restaurantId,$mes,$clientId]);
 
 try{$emp=Database::get('SELECT * FROM superadmin_empresa ORDER BY id LIMIT 1');}catch(Exception $e){$emp=null;}
 $emp=$emp??['company_name'=>'CookinUp Servicios Gastronomicos'];
@@ -28,11 +36,16 @@ function xe($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function fDate($d){return $d?date('d/m/Y',strtotime($d)):'-';}
 function fTime($t){return $t?substr($t,0,5):'-';}
 // Obtener nombre del item con fallback a campos legacy
-function getNombreItem($r){
-    // Primero intentar nombre_item (nuevo campo)
+function getNombreItem($r, $tipo=''){
+    // Primero intentar nombre_item (nuevo campo dedicado)
     if(!empty($r['nombre_item'])) return $r['nombre_item'];
-    // Fallback: codigo_equipo
-    if(!empty($r['codigo_equipo'])) return $r['codigo_equipo'];
+    // Fallback: codigo_equipo — pero solo si no parece una cantidad numérica
+    $ce=$r['codigo_equipo']??'';
+    if(!empty($ce)){
+        // Si es un número puro (cantidad), no usarlo como nombre de producto
+        if(is_numeric(str_replace([',','.',' ','kg','l','lt','g','ml'],'',$ce))) return '-';
+        return $ce;
+    }
     return '-';
 }
 
@@ -49,8 +62,12 @@ function incidenciaCell($r){
 }
 
 function firmadoCell($r){
-    $v=xe($r['firmado_por_nombre']??'-');
-    $val=$r['validado']?"<br><span style='color:#27ae60'>✓ ".xe($r['validado_por_nombre']??'')."</span>":"<br><span style='color:#888'>Pendiente</span>";
+    // Usar nombre real del JOIN con users, o el guardado en el registro
+    $nombreFirmante=$r['firmado_por_nombre_real']??$r['firmado_por_nombre']??'';
+    if(empty(trim($nombreFirmante))||trim($nombreFirmante)==='-') $nombreFirmante=$r['firmado_por_nombre']??'-';
+    $v=xe($nombreFirmante?:'-');
+    $nombreValidador=$r['validado_por_nombre_real']??$r['validado_por_nombre']??'';
+    $val=$r['validado']?"<br><span style='color:#27ae60'>✓ ".xe($nombreValidador)."</span>":"<br><span style='color:#888'>Pendiente</span>";
     return "<td>$v$val</td>";
 }
 
@@ -100,7 +117,9 @@ function tablaEspecifica($tipo,$regs){
                 $tSalida=floatval($r['valor_numerico']??999);
                 $salidaOk=$tSalida<=10;
                 $salidaColor=$salidaOk?'color:#27ae60':'color:#c0392b';
-                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".xe($r['codigo_equipo']??'-')."</td><td>".xe(!empty($r['nombre_item']) && $r['nombre_item'] !== $r['codigo_equipo'] ? $r['nombre_item'] : (!empty($r['observaciones']) ? $r['observaciones'] : '-'))."</td><td>".xe($r['producto_limpieza']??'-')."</td><td>".($r['temperatura']!==null?$r['temperatura'].'°C':'-')."</td><td>".xe($r['metodo_limpieza']??'-')."</td><td style='$salidaColor'>".($r['valor_numerico']!==null?$r['valor_numerico'].'°C':'-')."</td><td>".($salidaOk?'✅ Sí':'❌ No')."</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
+                // Producto abatido: viene de nombre_item (nuevo) o de observaciones (legacy)
+                $productoAbatido = !empty($r['nombre_item']) ? $r['nombre_item'] : (!empty($r['observaciones']) ? $r['observaciones'] : '-');
+                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".xe($r['codigo_equipo']??'-')."</td><td>".xe($productoAbatido)."</td><td>".xe($r['producto_limpieza']??'-')."</td><td>".($r['temperatura']!==null?$r['temperatura'].'°C':'-')."</td><td>".xe($r['metodo_limpieza']??'-')."</td><td style='$salidaColor'>".($r['valor_numerico']!==null?$r['valor_numerico'].'°C':'-')."</td><td>".($salidaOk?'✅ Sí':'❌ No')."</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
             }
             $html.="</tbody></table>";
             break;
@@ -127,7 +146,8 @@ function tablaEspecifica($tipo,$regs){
             $html.="<table><thead><tr><th>Fecha</th><th>Turno</th><th>Producto fabricado</th><th>Lote final</th><th>Cantidad</th><th>Fecha caducidad</th><th>Materias primas / Lotes</th><th>PCC</th><th>Incidencia</th><th>Acción correctora</th><th>Firmado / Validado</th></tr></thead><tbody>";
             foreach($regs as $r){
                 $cls=$r['estado']==='incidencia'?'incidencia':'';
-                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".xe($r['verificado_por']??'-')."</td><td>".xe($r['codigo_equipo']??'-')."</td><td>".xe($r['metodo_limpieza']??'-')."</td><td>".xe($r['producto_limpieza']??'-')."</td><td>".xe($r['superficieZona']??'-')."</td><td style='font-size:7px'>".xe(substr($r['temperatura']??'-',0,80))."</td><td style='font-size:7px'>".xe(substr($r['valor_numerico']??'-',0,80))."</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
+                // produccion: nombre_item=producto fabricado, codigo_equipo=lote, producto_limpieza=cantidad, metodo_limpieza=fecha caducidad, verificado_por=turno, temperatura=materias primas, valor_numerico=PCC
+                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".xe($r['verificado_por']??'-')."</td><td>".xe($r['nombre_item']??$r['codigo_equipo']??'-')."</td><td>".xe($r['metodo_limpieza']??'-')."</td><td>".xe($r['producto_limpieza']??'-')."</td><td>".xe($r['observaciones']??'-')."</td><td style='font-size:7px'>".xe(substr($r['temperatura']??'-',0,80))."</td><td style='font-size:7px'>".xe(substr($r['valor_numerico']??'-',0,80))."</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
             }
             $html.="</tbody></table>";
             break;

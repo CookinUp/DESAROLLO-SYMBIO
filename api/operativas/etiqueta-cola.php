@@ -108,6 +108,23 @@ foreach ($items as $item) {
     $qrPublicUrl = 'https://symbio.cookinup.es/api/etiqueta-publica?lote=' . urlencode($lote);
     $qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' . urlencode($qrPublicUrl);
 
+    // SNAPSHOT: guardar en etiquetas_generadas para que el QR funcione siempre
+    $caducidadSnap = $tarea['caducidad_manual'] ?? $tarea['caducidad'] ?? null;
+    $alergenosSnap = [];
+    if(!empty($tarea['base_recipe_id'])){
+        $alergenosSnap=Database::all("SELECT DISTINCT a.name,a.icon_file FROM base_recipe_ingredients bri JOIN products p ON bri.product_id=p.id JOIN product_allergens pa ON pa.product_id=p.id JOIN allergens a ON pa.allergen_id=a.id WHERE bri.base_recipe_id=? AND pa.contains=1",[$tarea['base_recipe_id']]);
+    }
+    if(empty($alergenosSnap)&&!empty($tarea['nombre'])){
+        $prod=Database::get("SELECT id FROM products WHERE (name=? OR name LIKE ?) AND is_active=1 LIMIT 1",[$tarea['nombre'],'%'.substr($tarea['nombre'],0,15).'%']);
+        if($prod) $alergenosSnap=Database::all("SELECT DISTINCT a.name,a.icon_file FROM product_allergens pa JOIN allergens a ON pa.allergen_id=a.id WHERE pa.product_id=? AND pa.contains=1",[$prod['id']]);
+    }
+    $restLogoSnap=$tarea['restaurant_logo']??'';
+    if($restLogoSnap&&!str_starts_with($restLogoSnap,'http'))$restLogoSnap='https://symbio.cookinup.es/uploads/'.$restLogoSnap;
+    try {
+        Database::run("INSERT INTO etiquetas_generadas (lote,client_id,restaurant_id,tarea_id,nombre,elaborado,caduca,conservacion,zona_conservacion,temperatura_objetivo,chef_turno,restaurant_name,restaurant_logo,alergenos_json,cantidad) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE caduca=VALUES(caduca),cantidad=VALUES(cantidad),alergenos_json=VALUES(alergenos_json),zona_conservacion=VALUES(zona_conservacion)",
+            [$lote,$clientId,$tarea['restaurant_id']??null,$tarea['id']??null,$tarea['nombre'],$tarea['op_fecha']??null,$caducidadSnap,$tarea['conservacion']??null,$tarea['ubicacion']??null,$tarea['temperatura_objetivo']??null,trim($tarea['chef_turno_nombre']??''),$tarea['restaurant_name']??null,$restLogoSnap,json_encode($alergenosSnap,JSON_UNESCAPED_UNICODE),$cantidad]);
+    } catch(Exception $e){ /* tabla puede no existir aún */ }
+
     // Logos
     if ($restaurantLogo) {
         $logosHtml = '<img src="' . htmlspecialchars($restaurantLogo) . '" style="height:14px;max-width:60px;object-fit:contain" onerror="this.style.display=\'none\'">';

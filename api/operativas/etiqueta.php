@@ -41,7 +41,28 @@ if($method==='POST'){
     } else {
         Database::run('UPDATE operativa_tareas SET lote=?,etiqueta_impresa=1,etiqueta_cantidad=?,etiqueta_fecha_impresion=NOW() WHERE id=?',[$lote,$cantidad,$tareaId]);
     }
-    
+
+    // SNAPSHOT: guardar datos en etiquetas_generadas para que el QR funcione siempre
+    $caducidadFinal=$caducidadManual??$tarea['caducidad']??null;
+    $alergenosSnap=[];
+    if($tarea['base_recipe_id']){
+        $alergenosSnap=Database::all("SELECT DISTINCT a.name,a.icon_file FROM base_recipe_ingredients bri JOIN products p ON bri.product_id=p.id JOIN product_allergens pa ON pa.product_id=p.id JOIN allergens a ON pa.allergen_id=a.id WHERE bri.base_recipe_id=? AND pa.contains=1",[$tarea['base_recipe_id']]);
+    }
+    if(empty($alergenosSnap)&&!empty($tarea['nombre'])){
+        $prod=Database::get("SELECT id FROM products WHERE (name=? OR name LIKE ?) AND is_active=1 LIMIT 1",[$tarea['nombre'],'%'.substr($tarea['nombre'],0,15).'%']);
+        if($prod) $alergenosSnap=Database::all("SELECT DISTINCT a.name,a.icon_file FROM product_allergens pa JOIN allergens a ON pa.allergen_id=a.id WHERE pa.product_id=? AND pa.contains=1",[$prod['id']]);
+        if(empty($alergenosSnap)){
+            $recipe=Database::get("SELECT id FROM base_recipes WHERE name=? AND client_id=? AND is_active=1 LIMIT 1",[$tarea['nombre'],$clientId]);
+            if($recipe) $alergenosSnap=Database::all("SELECT DISTINCT a.name,a.icon_file FROM base_recipe_ingredients bri JOIN products p ON bri.product_id=p.id JOIN product_allergens pa ON pa.product_id=p.id JOIN allergens a ON pa.allergen_id=a.id WHERE bri.base_recipe_id=? AND pa.contains=1",[$recipe['id']]);
+        }
+    }
+    $restaurantLogo=$tarea['restaurant_logo']??'';
+    if($restaurantLogo&&!str_starts_with($restaurantLogo,'http'))$restaurantLogo='https://symbio.cookinup.es/uploads/'.$restaurantLogo;
+    try {
+        Database::run("INSERT INTO etiquetas_generadas (lote,client_id,restaurant_id,tarea_id,nombre,elaborado,caduca,conservacion,zona_conservacion,temperatura_objetivo,chef_turno,restaurant_name,restaurant_logo,alergenos_json,cantidad) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE caduca=VALUES(caduca),cantidad=VALUES(cantidad),alergenos_json=VALUES(alergenos_json),zona_conservacion=VALUES(zona_conservacion)",
+            [$lote,$clientId,$tarea['restaurant_id']??null,$tareaId,$tarea['nombre'],$tarea['op_fecha']??null,$caducidadFinal,$tarea['conservacion']??null,$tarea['ubicacion']??null,$tarea['temperatura_objetivo']??null,trim($tarea['chef_turno_nombre']??''),$tarea['restaurant_name']??null,$restaurantLogo,json_encode($alergenosSnap,JSON_UNESCAPED_UNICODE),$cantidad]);
+    } catch(Exception $e){ /* tabla puede no existir aun */ }
+
     Response::success(['lote'=>$lote,'cantidad'=>$cantidad]);
 }
 
@@ -153,7 +174,7 @@ if($method==='GET'){
                 <div class="field"><span class="label">Caduca</span><span class="value caducidad">'.($caducidad?date('d/m/Y',strtotime($caducidad)):'___/___/______').'</span></div>
               </div>
               <div class="conserv" style="color:'.$conservColor.'">
-                '.$conservIcon.' '.htmlspecialchars($conserv?:' — ').($tempObj?' · '.$tempObj:'').'
+                '.$conservIcon.' '.htmlspecialchars($conserv?:' — ').($tempObj?' · '.$tempObj:'').(($tarea['ubicacion']??'')?(' · '.ucfirst(str_replace('_',' ',$tarea['ubicacion']??''))):'').'
               </div>
               <div class="restaurante">'.htmlspecialchars($tarea['restaurant_name']?:'').'</div>
               '.($alergenosHtml?'<div class="alergenos">'.$alergenosHtml.'</div>':'<div class="sin-alergenos">✓ Sin alérgenos</div>').'
