@@ -145,6 +145,8 @@ match(true){
     $resource==='chat'&&$action==='buscar'      =>require __DIR__.'/chat/index.php',
     $resource==='chat'                          =>require __DIR__.'/chat/index.php',
     $resource==='etiqueta-publica'=>(function(){$_GET['lote']=$_GET['lote']??getParam('lote','');require __DIR__.'/etiqueta-publica.php';})(),
+    $resource==='onboarding'&&$action==='status'   =>require __DIR__.'/onboarding/status.php',
+    $resource==='onboarding'&&$action==='save'     =>require __DIR__.'/onboarding/save.php',
     $resource==='health'=>Response::success(['status'=>'ok','app'=>APP_NAME,'version'=>APP_VERSION,'time'=>now()]),
     $resource==='restore-escandallos'=>require __DIR__.'/restore-escandallos.php',
     $resource==='dashboard'&&$action==='analytics'=>require __DIR__.'/dashboard/analytics.php',
