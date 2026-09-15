@@ -8,6 +8,7 @@ import useAuthStore from '../../hooks/useAuthStore'
 import { AllergenPanel } from '../../components/shared/AllergenBadge'
 import ProductSearch from '../../components/shared/ProductSearch'
 import Pagination from '../../components/shared/Pagination'
+import ObtenerRecetaMenu from '../../components/shared/ObtenerRecetaMenu'
 
 const NON_FOOD_FAMILIES = [44, 45, 46, 47]
 const fmt2 = (v) => v > 0 ? `${parseFloat(v).toFixed(2)} €` : '—'
@@ -212,9 +213,17 @@ export default function BaseRecipesPage() {
     } catch (err) { toast.error(err.response?.data?.error || 'Error') }
   }
 
-  const exportPdf = (id, mode = 'full') => {
+  const exportPdf = (id, mode = 'full', fontSize = 'medium') => {
     const token = localStorage.getItem('accessToken')
-    window.open(`/api/base-recipes/pdf/${id}?token=${token}&mode=${mode}`, '_blank')
+    const ts = Date.now()
+    const url = `/api/base-recipes/pdf/${id}?token=${encodeURIComponent(token)}&mode=${mode}&fontSize=${fontSize}&t=${ts}`
+    const a = document.createElement('a')
+    a.href = url
+    a.target = '_blank'
+    a.rel = 'noopener noreferrer'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
   }
 
   const addIngredient = () => setIngredients(prev => [...prev, { _type: 'product', productId: '', subRecipeId: '', ingredientName: '', quantity: 0, unit: 'kg', wastePercent: 0, unitCost: 0, cost: 0 }])
@@ -354,8 +363,7 @@ export default function BaseRecipesPage() {
               <td>
                 <div className="flex gap-1">
                   <button onClick={() => openEdit(r)} className="btn-outline btn-sm"><Edit2 size={14} /></button>
-                  <button onClick={() => exportPdf(r.id, 'full')} className="btn-secondary btn-sm" title="PDF completo"><FileText size={14} /></button>
-                  <button onClick={() => exportPdf(r.id, 'simple')} className="btn-outline btn-sm" title="PDF staff"><FileText size={14} /></button>
+                  <ObtenerRecetaMenu onExport={(mode, fontSize) => exportPdf(r.id, mode, fontSize)} type="recipe" />
                   {isAdmin && <button onClick={() => deleteRecipe(r.id)} className="btn-danger btn-sm"><Trash2 size={14} /></button>}
                 </div>
               </td>
@@ -379,7 +387,7 @@ export default function BaseRecipesPage() {
                         {calculating ? <div className="spinner w-4 h-4" /> : <><Calculator size={14} />Calcular</>}
                       </button>
                       <button type="button" onClick={convertToProduct} className="btn-outline btn-sm"><Package size={14} />→ Ingrediente</button>
-                      <button type="button" onClick={() => exportPdf(modal.id, 'full')} className="btn-secondary btn-sm"><FileText size={14} />PDF</button>
+                      <ObtenerRecetaMenu onExport={(mode, fontSize) => exportPdf(modal.id, mode, fontSize)} type="recipe" />
                     </>
                   )}
                   <button type="button" onClick={() => setModal(null)} className="text-gray-400 hover:text-gray-600"><X size={20} /></button>

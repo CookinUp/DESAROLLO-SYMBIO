@@ -8,6 +8,7 @@ import useAuthStore from '../../hooks/useAuthStore'
 import { AllergenPanel } from '../../components/shared/AllergenBadge'
 import ProductSearch from '../../components/shared/ProductSearch'
 import Pagination from '../../components/shared/Pagination'
+import ObtenerRecetaMenu from '../../components/shared/ObtenerRecetaMenu'
 
 const NON_FOOD_FAMILIES = [44, 45, 46, 47]
 
@@ -392,9 +393,17 @@ export default function FichasTecnicasPage() {
     finally { setUploadingPhoto(false) }
   }
 
-  const openPdf = (id, mode) => {
+  const openPdf = (id, mode = 'full', fontSize = 'medium') => {
     const token = localStorage.getItem('accessToken')
-    window.open(`/api/fichas/pdf/${id}?token=${token}&mode=${mode}`, '_blank')
+    const ts = Date.now()
+    const url = `/api/fichas/pdf/${id}?token=${encodeURIComponent(token)}&mode=${mode}&fontSize=${fontSize}&t=${ts}`
+    const a = document.createElement('a')
+    a.href = url
+    a.target = '_blank'
+    a.rel = 'noopener noreferrer'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
   }
 
   const pvpCalc = calcPvp()
@@ -480,8 +489,7 @@ export default function FichasTecnicasPage() {
                   </div>
                   <div className="flex gap-1">
                     <button onClick={() => openEdit(f)} className="btn-primary btn-sm flex-1 text-xs"><Edit2 size={12} />Editar</button>
-                    <button onClick={() => openPdf(f.id, 'full')} className="btn-secondary btn-sm" title="PDF completo"><FileText size={12} /></button>
-                    <button onClick={() => openPdf(f.id, 'simple')} className="btn-secondary btn-sm" title="PDF staff"><Download size={12} /></button>
+                    <ObtenerRecetaMenu onExport={(mode, fontSize) => openPdf(f.id, mode, fontSize)} />
                     {canEdit && <>
                       <button onClick={() => duplicateFicha(f.id)} className="btn-outline btn-sm" title="Duplicar"><Copy size={12} /></button>
                       <button onClick={() => deleteFicha(f.id)} className="btn-danger btn-sm"><Trash2 size={12} /></button>
@@ -513,8 +521,7 @@ export default function FichasTecnicasPage() {
                 <div className="flex items-center gap-1.5 flex-shrink-0 flex-wrap">
                   {modal !== 'create' && (
                     <>
-                      <button type="button" onClick={() => openPdf(modal.id, 'full')} className="btn-secondary btn-sm" title="PDF completo"><FileText size={13} /><span className="hidden sm:inline">PDF</span></button>
-                      <button type="button" onClick={() => openPdf(modal.id, 'simple')} className="btn-secondary btn-sm" title="PDF staff"><Download size={13} /><span className="hidden sm:inline">Staff</span></button>
+                      <ObtenerRecetaMenu onExport={(mode, fontSize) => openPdf(modal.id, mode, fontSize)} />
                     </>
                   )}
                   <button type="button" onClick={() => setModal(null)} className="text-gray-400 hover:text-gray-600 ml-1"><X size={20} /></button>
