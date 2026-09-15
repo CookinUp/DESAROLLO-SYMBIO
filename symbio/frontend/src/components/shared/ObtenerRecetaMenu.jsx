@@ -62,10 +62,19 @@ export default function ObtenerRecetaMenu({ onExport, type = 'ficha' }) {
   const handleOpen = () => {
     if (!open && btnRef.current) {
       const rect = btnRef.current.getBoundingClientRect()
+      const dropdownWidth = 288 // w-72 = 18rem = 288px
+      // Calcular posición: preferir alinear a la derecha del botón
+      // pero asegurar que no se salga por la izquierda
+      let rightPos = window.innerWidth - rect.right
+      // En móvil, si el dropdown se saldría por la izquierda, ajustar
+      if (rect.right - dropdownWidth < 8) {
+        rightPos = Math.max(8, window.innerWidth - dropdownWidth - 8)
+      }
       setDropdownStyle({
         position: 'fixed',
         top: rect.bottom + 4,
-        right: window.innerWidth - rect.right,
+        right: rightPos,
+        width: Math.min(dropdownWidth, window.innerWidth - 16),
         zIndex: 99999,
       })
     }
@@ -95,7 +104,7 @@ export default function ObtenerRecetaMenu({ onExport, type = 'ficha' }) {
 
       {open && (
         <div
-          className="w-72 bg-white rounded-xl shadow-symbio-lg border border-gray-100 overflow-hidden"
+          className="bg-white rounded-xl shadow-symbio-lg border border-gray-100 overflow-hidden"
           style={dropdownStyle}
         >
           {/* Header */}
