@@ -66,7 +66,6 @@ match(true){
     $resource==='fichas'&&$action==='calculate'     =>(function()use($segments){$_GET['id']=$segments[2]??0;require __DIR__.'/fichas/calculate.php';})(),
     $resource==='fichas'&&$action==='duplicate'     =>(function()use($segments){$_GET['id']=$segments[2]??0;require __DIR__.'/fichas/duplicate.php';})(),
     $resource==='fichas'&&$action==='upload-photo'  =>(function()use($segments){$_GET['id']=$segments[2]??0;require __DIR__.'/fichas/upload-photo.php';})(),
-    $resource==='fichas'&&$action==='diag-fontSize'  =>(function()use($segments){$_GET['id']=$segments[2]??0;require __DIR__.'/fichas/diag-fontSize.php';})(),
     $resource==='fichas'&&$action==='pdf'           =>(function()use($segments){$_GET['id']=$segments[2]??0;require __DIR__.'/fichas/pdf.php';})(),
     $resource==='fichas'&&is_numeric($action)       =>(function()use($action){$_GET['id']=$action;require __DIR__.'/fichas/manage.php';})(),
     $resource==='fichas'                            =>require __DIR__.'/fichas/index.php',
@@ -148,10 +147,6 @@ match(true){
     $resource==='etiqueta-publica'=>(function(){$_GET['lote']=$_GET['lote']??getParam('lote','');require __DIR__.'/etiqueta-publica.php';})(),
     $resource==='onboarding'&&$action==='status'   =>require __DIR__.'/onboarding/status.php',
     $resource==='onboarding'&&$action==='save'     =>require __DIR__.'/onboarding/save.php',
-    // Importador de recetas (CSV, Excel, Word, PDF)
-    $resource==='import'&&$action==='diag-parser' =>require __DIR__.'/import/diag-parser.php',
-    $resource==='import'&&$action==='recipes'    =>require __DIR__.'/import/recipes.php',
-    $resource==='import'&&$action==='recipe-template'=>require __DIR__.'/import/recipe-template.php',
     $resource==='health'=>Response::success(['status'=>'ok','app'=>APP_NAME,'version'=>APP_VERSION,'time'=>now()]),
     $resource==='restore-escandallos'=>require __DIR__.'/restore-escandallos.php',
     $resource==='dashboard'&&$action==='analytics'=>require __DIR__.'/dashboard/analytics.php',
