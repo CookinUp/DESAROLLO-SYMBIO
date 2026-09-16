@@ -39,11 +39,13 @@ function fTime($t){return $t?substr($t,0,5):'-';}
 function getNombreItem($r, $tipo=''){
     // Primero intentar nombre_item (nuevo campo dedicado)
     if(!empty($r['nombre_item'])) return $r['nombre_item'];
-    // Fallback: codigo_equipo — pero solo si no parece una cantidad numérica
+    // Fallback: codigo_equipo (solo si no es un turno ni un número puro)
     $ce=$r['codigo_equipo']??'';
     if(!empty($ce)){
         // Si es un número puro (cantidad), no usarlo como nombre de producto
         if(is_numeric(str_replace([',','.',' ','kg','l','lt','g','ml'],'',$ce))) return '-';
+        // Si es un turno (para cámaras/lavavajillas), no usarlo como nombre de zona
+        if(in_array($ce,['Mañana','Tarde','Noche','mañana','tarde','noche'])) return '-';
         return $ce;
     }
     return '-';
@@ -94,7 +96,12 @@ function tablaEspecifica($tipo,$regs){
             $html.="<table><thead><tr><th>Fecha</th><th>Hora</th><th>Especie / Producto</th><th>Proveedor</th><th>Nº Lote</th><th>Método tratamiento</th><th>Temp. (°C)</th><th>Tiempo</th><th>¿Parásitos visibles?</th><th>Incidencia</th><th>Acción correctora</th><th>Firmado / Validado</th></tr></thead><tbody>";
             foreach($regs as $r){
                 $cls=$r['estado']==='incidencia'?'incidencia':'';
-                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".fTime($r['hora'])."</td><td>".xe(getNombreItem($r))."</td><td>".xe($r['producto_limpieza']??'-')."</td><td>".xe($r['verificado_por']??'-')."</td><td>".xe($r['metodo_limpieza']??'-')."</td><td>".($r['temperatura']!==null?$r['temperatura'].'°C':'-')."</td><td>".($r['valor_numerico']!==null?$r['valor_numerico'].' h':'-')."</td><td>".($r['estado']==='correcto'?"<span style='color:#27ae60;font-weight:700'>✅ No</span>":($r['estado']==='incidencia'?"<span style='color:#c0392b;font-weight:700'>❌ Sí</span>":"—"))."</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
+                // Nº Lote: viene de observaciones (nuevo) o de codigo_equipo legacy
+                $loteAnisakis = !empty($r['observaciones']) && $r['observaciones'] !== '-' ? $r['observaciones'] : ($r['codigo_equipo'] ?? '-');
+                // ¿Parásitos visibles? viene de verificado_por
+                $parasitos = $r['verificado_por'] ?? '-';
+                $parasitosHtml = (strpos($parasitos, 'No') !== false) ? "<span style='color:#27ae60;font-weight:700'>✅ No</span>" : (strpos($parasitos, 'Sí') !== false || strpos($parasitos, 'Si') !== false ? "<span style='color:#c0392b;font-weight:700'>❌ Sí</span>" : xe($parasitos));
+                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".fTime($r['hora'])."</td><td>".xe(getNombreItem($r))."</td><td>".xe($r['producto_limpieza']??'-')."</td><td>".xe($loteAnisakis)."</td><td>".xe($r['metodo_limpieza']??'-')."</td><td>".($r['temperatura']!==null?$r['temperatura'].'°C':'-')."</td><td>".($r['valor_numerico']!==null?$r['valor_numerico'].' h':'-')."</td><td>$parasitosHtml</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
                 if($r['observaciones']) $html.="<tr class='obs'><td colspan='11'><em>Obs:</em> ".xe(substr($r['observaciones'],0,120))."</td></tr>";
             }
             $html.="</tbody></table>";
@@ -224,7 +231,9 @@ function tablaEspecifica($tipo,$regs){
                 $lavColor=$lavOk?'color:#27ae60':'color:#c0392b';
                 $aclColor=$aclOk?'color:#27ae60':'color:#c0392b';
                 $conforme=$r['estado']==='correcto';
-                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".fTime($r['hora'])."</td><td>".xe(getNombreItem($r))."</td><td style='$lavColor'>".($r['temperatura']!==null?$r['temperatura'].'°C':'-')."</td><td style='$aclColor'>".($r['valor_numerico']!==null?$r['valor_numerico'].'°C':'-')."</td><td>".xe($r['producto_limpieza']??'-')."</td><td>".($conforme?'✅ Sí':'❌ No')."</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
+                // Turno: viene de codigo_equipo (Mañana/Tarde/Noche)
+                $turnoLav = !empty($r['codigo_equipo']) ? $r['codigo_equipo'] : (!empty($r['nombre_item']) ? $r['nombre_item'] : '-');
+                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".fTime($r['hora'])."</td><td>".xe($turnoLav)."</td><td style='$lavColor'>".($r['temperatura']!==null?$r['temperatura'].'°C':'-')."</td><td style='$aclColor'>".($r['valor_numerico']!==null?$r['valor_numerico'].'°C':'-')."</td><td>".xe($r['producto_limpieza']??'-')."</td><td>".($conforme?'✅ Sí':'❌ No')."</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
                 if($r['observaciones']) $html.="<tr class='obs'><td colspan='10'><em>Obs:</em> ".xe(substr($r['observaciones'],0,80))."</td></tr>";
             }
             $html.="</tbody></table>";

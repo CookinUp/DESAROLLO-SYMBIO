@@ -638,7 +638,11 @@ export default function RegistrosPage() {
                     ))}
                   </div>
                 </div>
-                <div><label className="label">Observaciones / Medidas correctoras</label><textarea value={form.observaciones||''} onChange={e=>setForm(f=>({...f,observaciones:e.target.value}))} rows={2} className="input-field resize-none" placeholder="Ej: Producto retirado, certificado de congelación adjunto..." /></div>
+                <div>
+                  <label className="label text-xs">Nº Lote / Referencia</label>
+                  <input type="text" placeholder="Ej: L-2026-001, LI04092026..." value={form.observaciones||''} onChange={e=>setForm(f=>({...f,observaciones:e.target.value}))} className="input-field text-sm" />
+                  <p className="text-xs text-gray-400 mt-1">Número de lote del producto o referencia del albarán</p>
+                </div>
               </>)}
 
               {/* FORMULARIO DESINFECCIÓN VERDURAS - RD 3484/2000 */}
