@@ -25,11 +25,16 @@ export default function ProfilePage() {
         lastName: r.data.user?.last_name || user?.lastName || '',
         phone: r.data.user?.phone || '',
         companyName: r.data.client?.company_name || '',
+        nombreComercial: r.data.client?.nombre_comercial || '',
+        nifCif: r.data.client?.tax_id || '',
         companyPhone: r.data.client?.phone || '',
+        companyEmail: r.data.client?.email || '',
+        companyWeb: r.data.client?.website || '',
         companyAddress: r.data.client?.address || '',
         companyCity: r.data.client?.city || '',
+        companyProvince: r.data.client?.province || '',
+        companyPostalCode: r.data.client?.postal_code || '',
         companyCountry: r.data.client?.country || 'España',
-        companyWeb: r.data.client?.website || '',
         companyNotes: r.data.client?.notes || '',
         paymentMethod: r.data.client?.payment_method || 'transferencia',
         iban: r.data.client?.iban || '',
@@ -118,11 +123,16 @@ export default function ProfilePage() {
           <div className="border-t pt-5 mt-2">
             <h4 className="font-semibold text-gray-700 mb-4 flex items-center gap-2"><Building2 size={16} className="text-symbio-red" />Datos de empresa</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="sm:col-span-2"><label className="label">Nombre empresa / Razón social</label><input {...regProfile('companyName')} className="input-field" /></div>
+              <div className="sm:col-span-2"><label className="label">Razón social (nombre legal)</label><input {...regProfile('companyName')} className="input-field" /></div>
+              <div className="sm:col-span-2"><label className="label">Nombre comercial</label><input {...regProfile('nombreComercial')} placeholder="Nombre comercial si es diferente a la razón social" className="input-field" /></div>
+              <div><label className="label">NIF / CIF</label><input {...regProfile('nifCif')} placeholder="B12345678" className="input-field font-mono" /></div>
               <div><label className="label">Teléfono empresa</label><input {...regProfile('companyPhone')} type="tel" className="input-field" /></div>
+              <div><label className="label">Email empresa</label><input {...regProfile('companyEmail')} type="email" className="input-field" /></div>
               <div><label className="label">Web</label><input {...regProfile('companyWeb')} type="url" placeholder="https://..." className="input-field" /></div>
               <div className="sm:col-span-2"><label className="label">Dirección</label><input {...regProfile('companyAddress')} className="input-field" /></div>
               <div><label className="label">Ciudad</label><input {...regProfile('companyCity')} className="input-field" /></div>
+              <div><label className="label">Provincia</label><input {...regProfile('companyProvince')} className="input-field" /></div>
+              <div><label className="label">Código postal</label><input {...regProfile('companyPostalCode')} className="input-field" /></div>
               <div><label className="label">País</label><input {...regProfile('companyCountry')} className="input-field" /></div>
               <div className="sm:col-span-2"><label className="label">Notas</label><textarea {...regProfile('companyNotes')} rows={2} className="input-field resize-none" /></div>
             </div>
