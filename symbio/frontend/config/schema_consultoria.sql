@@ -235,8 +235,9 @@ CREATE TABLE IF NOT EXISTS consultoria_visitas (
 -- ============================================================
 -- ALTER TABLES - Columna mod_consultoria en users
 -- ============================================================
+-- Ejecutar solo si la columna no existe todavia:
 ALTER TABLE users
-  ADD COLUMN IF NOT EXISTS mod_consultoria TINYINT(1) NOT NULL DEFAULT 0
+  ADD COLUMN mod_consultoria TINYINT(1) NOT NULL DEFAULT 0
   COMMENT '1 = acceso al modulo de consultoria'
   AFTER role;
 
