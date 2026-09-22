@@ -42,6 +42,24 @@ if($method==='POST'){
     }
     Response::success(['id'=>$newId,'numero'=>$numero],'Albarán creado',201);
 }
+if($method==='PUT'){
+    $id=(int)($_GET['id']??0);if(!$id)Response::error('ID requerido',400);
+    $body=getBody();
+    $a=Database::get('SELECT * FROM consultoria_albaranes WHERE id=? AND client_id=? AND is_active=1 AND facturado=0',[$id,$clientId]);
+    if(!$a)Response::notFound('Albarán no encontrado o ya facturado');
+    $sub=(float)($body['subtotal']??$a['subtotal']);$ivaPct=(float)($body['ivaPorcentaje']??$a['iva_porcentaje']);$iva=$sub*$ivaPct/100;
+    Database::run("UPDATE consultoria_albaranes SET business_client_id=?,restaurant_id=?,fecha=?,descripcion=?,subtotal=?,iva_porcentaje=?,iva_importe=?,total=?,notas=?,updated_at=NOW() WHERE id=?",
+        [$body['businessClientId']??$a['business_client_id'],$body['restaurantId']??$a['restaurant_id'],$body['fecha']??$a['fecha'],sanitize($body['descripcion']??$a['descripcion']??''),$sub,$ivaPct,$iva,$sub+$iva,sanitize($body['notas']??$a['notas']??''),$id]);
+    if(isset($body['lineas'])&&is_array($body['lineas'])){
+        Database::run('DELETE FROM consultoria_albaran_lineas WHERE albaran_id=?',[$id]);
+        foreach($body['lineas'] as $i=>$l){
+            $lsub=(float)($l['cantidad']??1)*(float)($l['precioUnitario']??0);
+            Database::run("INSERT INTO consultoria_albaran_lineas (albaran_id,trabajo_id,descripcion,cantidad,precio_unitario,subtotal,sort_order) VALUES (?,?,?,?,?,?,?)",
+                [$id,$l['trabajoId']??null,sanitize($l['descripcion']??''),$l['cantidad']??1,$l['precioUnitario']??0,$lsub,$i+1]);
+        }
+    }
+    Response::success([],'Albarán actualizado');
+}
 if($method==='DELETE'){
     $id=(int)($_GET['id']??0);if(!$id)Response::error('ID requerido',400);
     $a=Database::get('SELECT * FROM consultoria_albaranes WHERE id=? AND client_id=? AND is_active=1 AND facturado=0',[$id,$clientId]);

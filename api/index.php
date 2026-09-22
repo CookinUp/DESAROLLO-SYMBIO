@@ -185,6 +185,7 @@ match(true){
     $resource==='consultoria'&&$action==='visitas'&&isset($segments[3])&&$segments[3]==='pdf'=>(function()use($segments){$_GET['id']=$segments[2]??0;require __DIR__.'/consultoria/visita-pdf.php';})(),
     $resource==='consultoria'&&$action==='visitas'     =>(function()use($segments){if(isset($segments[2]))$_GET['id']=$segments[2];require __DIR__.'/consultoria/visitas.php';})(),
     $resource==='consultoria'&&$action==='albaranes'   =>(function()use($segments){if(isset($segments[2]))$_GET['id']=$segments[2];require __DIR__.'/consultoria/albaranes.php';})(),
+    $resource==='consultoria'&&$action==='facturas'&&isset($segments[3])&&$segments[3]==='pdf'=>(function()use($segments){$_GET['id']=$segments[2]??0;require __DIR__.'/consultoria/factura-pdf.php';})(),
     $resource==='consultoria'&&$action==='facturas'    =>(function()use($segments){if(isset($segments[2]))$_GET['id']=$segments[2];require __DIR__.'/consultoria/facturas.php';})(),
     $resource==='consultoria'&&$action==='historial'   =>require __DIR__.'/consultoria/historial.php',
     $resource==='debug-smtp'=>require __DIR__.'/debug-smtp-live.php',
