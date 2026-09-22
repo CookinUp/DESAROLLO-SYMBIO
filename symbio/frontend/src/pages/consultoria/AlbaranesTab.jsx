@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
-import { Plus, Edit2, Trash2, CheckCircle, XCircle } from 'lucide-react'
+import { Plus, Edit2, Trash2, FileText, CheckCircle, XCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
-import { useBusinessClients, useRestaurants, fmtDate, fmtMoney } from './useConsultoria'
+import { useBusinessClients, useRestaurants, useServicios, fmtDate, fmtMoney } from './useConsultoria'
 
 export default function AlbaranesTab() {
   const [albaranes, setAlbaranes] = useState([])
@@ -14,6 +14,7 @@ export default function AlbaranesTab() {
   const [filterBc, setFilterBc] = useState('')
   const clients = useBusinessClients()
   const restaurants = useRestaurants()
+  const servicios = useServicios()
 
   const load = async () => {
     setLoading(true)
@@ -45,6 +46,7 @@ export default function AlbaranesTab() {
       })
       setLineas((r.data.lineas || []).map(l => ({
         ...l,
+        servicioId: l.servicio_id || '',
         trabajoId: l.trabajo_id,
         precioUnitario: l.precio_unitario,
       })))
@@ -52,12 +54,26 @@ export default function AlbaranesTab() {
     } catch { toast.error('Error cargando albarán') }
   }
 
-  const addLinea = () => setLineas(p => [...p, { descripcion: '', cantidad: 1, precioUnitario: 0 }])
-  const updateLinea = (i, f, v) => setLineas(p => { const n = [...p]; n[i] = { ...n[i], [f]: v }; return n })
+  const addLinea = () => setLineas(p => [...p, { servicioId: '', descripcion: '', cantidad: 0, precioUnitario: 0 }])
+
+  const updateLinea = (i, f, v) => setLineas(p => {
+    const n = [...p]
+    n[i] = { ...n[i], [f]: v }
+    // Si selecciona servicio, autocompleta descripción y precio
+    if (f === 'servicioId' && v) {
+      const s = servicios.find(x => x.id == v)
+      if (s) {
+        n[i].descripcion = s.nombre
+        n[i].precioUnitario = s.precio_defecto
+      }
+    }
+    return n
+  })
+
   const removeLinea = (i) => setLineas(p => p.filter((_, idx) => idx !== i))
 
   const calcTotales = () => {
-    const sub = lineas.reduce((s, l) => s + (parseFloat(l.cantidad || 1) * parseFloat(l.precioUnitario || 0)), 0)
+    const sub = lineas.reduce((s, l) => s + (parseFloat(l.cantidad || 0) * parseFloat(l.precioUnitario || 0)), 0)
     const iva = sub * (parseFloat(form.ivaPorcentaje || 0) / 100)
     return { subtotal: sub, ivaImporte: iva, total: sub + iva }
   }
@@ -83,6 +99,11 @@ export default function AlbaranesTab() {
     if (!confirm('¿Eliminar este albarán? Solo se pueden eliminar albaranes no facturados.')) return
     try { await api.delete(`/consultoria/albaranes/${id}`); toast.success('Eliminado'); load() }
     catch { toast.error('Error eliminando (puede estar ya facturado)') }
+  }
+
+  const printPdf = (id) => {
+    // PDF de albarán — pendiente de implementar
+    toast('PDF de albarán próximamente', { icon: '🔜' })
   }
 
   const totales = calcTotales()
@@ -111,8 +132,8 @@ export default function AlbaranesTab() {
                 <th>Cliente</th>
                 <th>Descripción</th>
                 <th>Total</th>
-                <th>Facturado</th>
-                <th></th>
+                <th className="text-center">Facturado</th>
+                <th className="text-center">Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -129,7 +150,10 @@ export default function AlbaranesTab() {
                       : <XCircle size={14} className="text-gray-300 mx-auto" />}
                   </td>
                   <td>
-                    <div className="flex gap-1 items-center">
+                    <div className="flex gap-1 justify-center items-center">
+                      <button onClick={() => printPdf(a.id)} className="text-gray-400 hover:text-blue-500" title="Imprimir PDF">
+                        <FileText size={13} />
+                      </button>
                       {!a.facturado ? (
                         <>
                           <button onClick={() => openEdit(a.id)} className="text-gray-400 hover:text-symbio-red" title="Editar">
@@ -140,7 +164,7 @@ export default function AlbaranesTab() {
                           </button>
                         </>
                       ) : (
-                        <span className="text-xs text-gray-300 italic">Facturado</span>
+                        <span className="text-xs text-gray-300 italic ml-1">Facturado</span>
                       )}
                     </div>
                   </td>
@@ -163,6 +187,7 @@ export default function AlbaranesTab() {
             </div>
 
             <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+              {/* Datos básicos */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label">Cliente</label>
@@ -184,7 +209,7 @@ export default function AlbaranesTab() {
                 </div>
                 <div>
                   <label className="label">IVA (%)</label>
-                  <input type="number" step="1" value={form.ivaPorcentaje || 0} onChange={e => setForm(p => ({ ...p, ivaPorcentaje: e.target.value }))} className="input-field" />
+                  <input type="number" step="1" min="0" value={form.ivaPorcentaje ?? 0} onChange={e => setForm(p => ({ ...p, ivaPorcentaje: e.target.value }))} className="input-field" />
                 </div>
                 <div className="sm:col-span-2">
                   <label className="label">Descripción general</label>
@@ -198,46 +223,89 @@ export default function AlbaranesTab() {
                   <p className="font-semibold text-sm">Líneas</p>
                   <button onClick={addLinea} className="btn-outline btn-sm text-xs"><Plus size={12} />Añadir línea</button>
                 </div>
-                {lineas.length > 0 && (
-                  <div className="table-container">
-                    <table className="table text-xs">
-                      <thead>
-                        <tr>
-                          <th>Descripción</th>
-                          <th style={{ width: 70 }}>Cant.</th>
-                          <th style={{ width: 100 }}>Precio/ud</th>
-                          <th style={{ width: 90 }}>Subtotal</th>
-                          <th style={{ width: 30 }}></th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {lineas.map((l, i) => {
-                          const sub = parseFloat(l.cantidad || 1) * parseFloat(l.precioUnitario || 0)
-                          return (
-                            <tr key={i}>
-                              <td>
-                                <input value={l.descripcion || ''} onChange={e => updateLinea(i, 'descripcion', e.target.value)} className="input-field text-xs py-1" placeholder="Descripción..." />
-                              </td>
-                              <td>
-                                <input type="number" step="0.5" value={l.cantidad || 1} onChange={e => updateLinea(i, 'cantidad', e.target.value)} className="input-field text-xs py-1" />
-                              </td>
-                              <td>
-                                <input type="number" step="0.01" value={l.precioUnitario || 0} onChange={e => updateLinea(i, 'precioUnitario', e.target.value)} className="input-field text-xs py-1" />
-                              </td>
-                              <td className="font-semibold text-right">{sub.toFixed(2)} €</td>
-                              <td>
-                                <button onClick={() => removeLinea(i)} className="text-red-400 hover:text-red-600"><Trash2 size={12} /></button>
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
+
+                {lineas.length === 0 && (
+                  <div className="text-center py-6 text-gray-400 border-2 border-dashed rounded-xl text-sm">
+                    Sin líneas — pulsa "+ Añadir línea"
                   </div>
                 )}
+
+                {lineas.length > 0 && (
+                  <div className="space-y-2">
+                    {lineas.map((l, i) => {
+                      const sub = parseFloat(l.cantidad || 0) * parseFloat(l.precioUnitario || 0)
+                      return (
+                        <div key={i} className="bg-gray-50 rounded-xl p-3 space-y-2">
+                          {/* Selector de servicio */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                              <label className="label text-xs">Servicio</label>
+                              <select
+                                value={l.servicioId || ''}
+                                onChange={e => updateLinea(i, 'servicioId', e.target.value)}
+                                className="input-field text-xs py-1"
+                              >
+                                <option value="">— Seleccionar servicio —</option>
+                                {servicios.map(s => <option key={s.id} value={s.id}>{s.nombre} ({s.precio_defecto} €/{s.unidad})</option>)}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="label text-xs">Descripción</label>
+                              <input
+                                value={l.descripcion || ''}
+                                onChange={e => updateLinea(i, 'descripcion', e.target.value)}
+                                className="input-field text-xs py-1"
+                                placeholder="Descripción de la línea..."
+                              />
+                            </div>
+                          </div>
+                          {/* Cantidades */}
+                          <div className="grid grid-cols-3 gap-2 items-end">
+                            <div>
+                              <label className="label text-xs">Cantidad</label>
+                              <input
+                                type="number"
+                                step="0.5"
+                                min="0"
+                                value={l.cantidad ?? 0}
+                                onChange={e => updateLinea(i, 'cantidad', e.target.value)}
+                                className="input-field text-xs py-1"
+                              />
+                            </div>
+                            <div>
+                              <label className="label text-xs">Precio/ud (€)</label>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={l.precioUnitario ?? 0}
+                                onChange={e => updateLinea(i, 'precioUnitario', e.target.value)}
+                                className="input-field text-xs py-1"
+                              />
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <div className="bg-white rounded-lg px-3 py-1 text-center border border-gray-200">
+                                <p className="text-xs text-gray-400">Subtotal</p>
+                                <p className="font-semibold text-sm text-symbio-red">{sub.toFixed(2)} €</p>
+                              </div>
+                              <button onClick={() => removeLinea(i)} className="text-red-400 hover:text-red-600 ml-2">
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+
+                {/* Totales */}
                 <div className="mt-3 bg-symbio-beige rounded-xl p-3 grid grid-cols-3 gap-3 text-center text-sm">
                   <div><p className="text-xs text-gray-500">Subtotal</p><p className="font-bold">{totales.subtotal.toFixed(2)} €</p></div>
-                  <div><p className="text-xs text-gray-500">IVA ({form.ivaPorcentaje || 0}%)</p><p className="font-bold">{totales.ivaImporte.toFixed(2)} €</p></div>
+                  <div>
+                    <p className="text-xs text-gray-500">IVA ({form.ivaPorcentaje || 0}%)</p>
+                    <p className="font-bold">{totales.ivaImporte.toFixed(2)} €</p>
+                  </div>
                   <div><p className="text-xs text-gray-500">TOTAL</p><p className="font-bold text-symbio-red text-lg">{totales.total.toFixed(2)} €</p></div>
                 </div>
               </div>
