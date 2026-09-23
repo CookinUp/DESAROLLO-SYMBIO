@@ -147,7 +147,7 @@ export default function FacturasTab() {
 
       {/* Modal crear factura */}
       {modal === 'create' && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl w-full max-w-2xl my-4 shadow-symbio-lg">
             <div className="flex items-center justify-between p-5 border-b">
               <h2 className="font-bold text-lg">Nueva factura</h2>

@@ -135,7 +135,7 @@ export default function GastosTab() {
 
       {/* Modal crear / editar */}
       {modal !== null && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl w-full max-w-md shadow-symbio-lg">
             <div className="flex items-center justify-between p-5 border-b">
               <h2 className="font-bold">{modal === 'create' ? 'Nuevo gasto' : 'Editar gasto'}</h2>

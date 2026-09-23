@@ -51,7 +51,8 @@ header('Content-Type: text/html; charset=UTF-8');
 <title>Factura <?=xe($f['numero'])?></title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:30px;}
+@import url('https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&display=swap');
+body{font-family:'Josefin Sans',Arial,sans-serif;font-size:13px;color:#1a1a1a;background:#fff;padding:30px;}
 .header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #c0392b;padding-bottom:16px;margin-bottom:20px;}
 .logo img{height:40px;object-fit:contain;}
 .doc-info{text-align:right;}

@@ -20,7 +20,17 @@ if ($action === 'visita-pdf') {
     require __DIR__.'/visita-pdf.php';
     exit;
 }
+if ($action === 'albaran-pdf') {
+    $_GET['id'] = $segments[1] ?? 0;
+    require __DIR__.'/albaran-pdf.php';
+    exit;
+}
+if ($action === 'factura-pdf') {
+    $_GET['id'] = $segments[1] ?? 0;
+    require __DIR__.'/factura-pdf.php';
+    exit;
+}
 
 // Para otras rutas, responder con info del módulo
 header('Content-Type: application/json');
-echo json_encode(['module'=>'consultoria','status'=>'ok']);
+echo json_encode(['module'=>'consultoria','status'=>'ok','action'=>$action]);

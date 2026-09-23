@@ -1,202 +1,422 @@
 <?php
 require_once __DIR__.'/../config/bootstrap.php';
-$tokenFromGet=getParam('token','');
+$tokenFromGet=urldecode(getParam('token',''));
 if($tokenFromGet){$payload=JWT::decode($tokenFromGet,JWT_SECRET);if(!$payload||isset($payload['_expired']))Response::unauthorized('Token invalido');$user=$payload;}
 else{$user=Auth::authenticate();}
 $clientId=(int)($user['clientId']??0);
-$id=(int)($_GET['id']??0);if(!$id)Response::error('ID requerido',400);
+$segments=explode('/',trim(parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH),'/'));
+$id=null;
+foreach($segments as $i=>$s){if($s==='presupuesto-pdf'&&isset($segments[$i+1])&&is_numeric($segments[$i+1])){$id=(int)$segments[$i+1];break;}}
+if(!$id)$id=(int)($_GET['id']??0);
+if(!$id)Response::error('ID requerido',400);
 
-$p=Database::get("SELECT p.*,bc.name as bc_name,bc.nif as bc_nif,bc.address as bc_address,bc.city as bc_city,bc.phone as bc_phone,bc.email as bc_email,r.name as rest_name FROM consultoria_presupuestos p LEFT JOIN business_clients bc ON p.business_client_id=bc.id LEFT JOIN restaurants r ON p.restaurant_id=r.id WHERE p.id=? AND p.client_id=? AND p.is_active=1",[$id,$clientId]);
+$p=Database::get('SELECT pr.*,bc.name as client_name,bc.logo_url as client_logo,bc.address as client_address,bc.city as client_city,bc.province as client_province,bc.postal_code as client_postal,bc.phone as client_phone,bc.email as client_email,bc.nif as client_nif,bc.website as client_website FROM consultoria_presupuestos pr LEFT JOIN business_clients bc ON pr.business_client_id=bc.id WHERE pr.id=? AND pr.client_id=? AND pr.is_active=1',[$id,$clientId]);
 if(!$p)Response::notFound('Presupuesto no encontrado');
 
-$detalle=Database::all("SELECT d.*,s.nombre as servicio_nombre FROM consultoria_presupuesto_detalle d LEFT JOIN consultoria_servicios s ON d.servicio_id=s.id WHERE d.presupuesto_id=? ORDER BY d.sort_order",[$id]);
+$det=Database::all('SELECT * FROM consultoria_presupuesto_detalle WHERE presupuesto_id=? ORDER BY sort_order',[$id]);
 
-try{$emp=Database::get('SELECT * FROM superadmin_empresa ORDER BY id LIMIT 1');}catch(Exception $e){$emp=null;}
-$emp=$emp??['company_name'=>'CookinUp Servicios Gastronomicos','tax_id'=>'','address'=>'','phone'=>'','email'=>'admin@cookinup.es'];
-// Datos del admin (cliente actual)
-try{$adminUser=Database::get("SELECT u.first_name,u.last_name,u.email,u.avatar_url,u.phone,c.company_name as client_company,c.tax_id as client_tax_id,c.address as client_address,c.city as client_city,c.phone as client_phone,c.logo_url as client_logo FROM users u LEFT JOIN clients c ON u.client_id=c.id WHERE u.client_id=? AND u.role='admin' LIMIT 1",[$clientId]);}catch(Exception $e){$adminUser=null;}
-$adminName=$adminUser?trim(($adminUser['first_name']??'').' '.($adminUser['last_name']??'')):($emp['company_name']??'');
-$adminCompany=$adminUser?($adminUser['client_company']??$adminName):$adminName;
-$adminLogo=$adminUser?($adminUser['client_logo']??''):'';
-$adminAvatar=$adminUser?($adminUser['avatar_url']??''):'';
-
-function xe($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
-function f2($v){return number_format((float)$v,2,',','.');}
-function nl2p($v){return nl2br(xe($v));}
-
-$logoSymbio='https://symbio.cookinup.es/logo-symbio.png';
-$logoCookinup='https://symbio.cookinup.es/logo-cookinup.png';
-$fechaHoy=date('d/m/Y');
-$fechaPres=$p['fecha']?date('d/m/Y',strtotime($p['fecha'])):$fechaHoy;
-$validez=$p['validez_hasta']?date('d/m/Y',strtotime($p['validez_hasta'])):'-';
-
-// Filas detalle
-$rows='';
-foreach($detalle as $i=>$d){
-    $bg=$i%2===0?'background:#fafafa':'';
-    $rows.="<tr style='$bg'>
-        <td>".xe($d['descripcion']?:$d['servicio_nombre'])."</td>
-        <td style='text-align:center'>".f2($d['cantidad'])."</td>
-        <td style='text-align:right'>".f2($d['precio_unitario'])." &euro;</td>
-        <td style='text-align:center'>".f2($d['iva_porcentaje'])."%</td>
-        <td style='text-align:right;font-weight:600'>".f2($d['total'])." &euro;</td>
-    </tr>";
+$adminUser=null;
+try{
+    $clientCols=[];
+    try{$colRows=Database::all('SHOW COLUMNS FROM clients',[]);foreach($colRows as $cr)$clientCols[]=$cr['Field'];}catch(Exception $e){}
+    $clientSelects=['c.company_name','c.logo_url as company_logo'];
+    if(in_array('tax_id',$clientCols))$clientSelects[]='c.tax_id';
+    if(in_array('address',$clientCols))$clientSelects[]='c.address';
+    if(in_array('city',$clientCols))$clientSelects[]='c.city';
+    if(in_array('province',$clientCols))$clientSelects[]='c.province';
+    if(in_array('postal_code',$clientCols))$clientSelects[]='c.postal_code';
+    if(in_array('country',$clientCols))$clientSelects[]='c.country';
+    if(in_array('phone',$clientCols))$clientSelects[]='c.phone as company_phone';
+    if(in_array('email',$clientCols))$clientSelects[]='c.email as company_email';
+    if(in_array('website',$clientCols))$clientSelects[]='c.website as company_website';
+    if(in_array('nombre_comercial',$clientCols))$clientSelects[]='c.nombre_comercial';
+    $selectStr='u.first_name,u.last_name,u.email,u.phone,u.avatar_url,'.implode(',',$clientSelects);
+    $adminUser=Database::get("SELECT $selectStr FROM users u LEFT JOIN clients c ON u.client_id=c.id WHERE u.client_id=? AND u.role='admin' LIMIT 1",[$clientId]);
+}catch(Exception $e){
+    try{$adminUser=Database::get("SELECT first_name,last_name,email,phone,avatar_url FROM users WHERE client_id=? AND role='admin' LIMIT 1",[$clientId]);}catch(Exception $e2){}
 }
 
-$estadoBadge=['borrador'=>['#888','Borrador'],'enviado'=>['#2980b9','Enviado'],'aceptado'=>['#27ae60','Aceptado'],'rechazado'=>['#c0392b','Rechazado'],'facturado'=>['#8e44ad','Facturado']];
-[$estColor,$estLabel]=$estadoBadge[$p['estado']]??['#888',$p['estado']];
+$adminLogoRaw=$adminUser['company_logo']??$adminUser['avatar_url']??'';
+if($adminLogoRaw && !str_starts_with($adminLogoRaw,'http')){
+    $adminLogoRaw='https://symbio.cookinup.es/uploads/'.$adminLogoRaw;
+}
+
+$nombreComercial=$adminUser['nombre_comercial']??'';
+$emp=[
+    'company_name'    => $nombreComercial?:($adminUser['company_name']??'CookinUp Servicios Gastronómicos'),
+    'razon_social'    => $adminUser['company_name']??'CookinUp Servicios Gastronómicos',
+    'tax_id'          => $adminUser['tax_id']??'',
+    'address'         => $adminUser['address']??'',
+    'city'            => $adminUser['city']??'',
+    'province'        => $adminUser['province']??'',
+    'postal_code'     => $adminUser['postal_code']??'',
+    'country'         => $adminUser['country']??'',
+    'phone'           => $adminUser['company_phone']??$adminUser['phone']??'',
+    'email'           => $adminUser['company_email']??$adminUser['email']??'',
+    'website'         => $adminUser['company_website']??'',
+    'logo_url'        => $adminLogoRaw,
+];
+
+$logoSymbio='https://symbio.cookinup.es/logo-symbio.png';
+$clientLogo=$p['client_logo']??'';
+$adminLogo=$emp['logo_url']??'';
+
+function xe($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+function fmtMoney($v){return number_format((float)$v,2,',','.');}
+function fmtDate($d){return $d?date('d/m/Y',strtotime($d)):'';}
+
+$fechaHoy=date('d/m/Y');
+$numero=xe($p['numero']??'');
+$titulo=xe($p['titulo']??'');
+
+// Agrupar detalle por categoría
+$grupos=[];
+foreach($det as $d){
+    $key=$d['categoria']??'';
+    if(!isset($grupos[$key]))$grupos[$key]=[];
+    $grupos[$key][]=$d;
+}
+
+$gruposHtml='';
+$totalGeneral=0;
+foreach($grupos as $catKey=>$lineas){
+    $subtotalGrupo=0;
+    $rowsHtml='';
+    foreach($lineas as $l){
+        $sub=(float)($l['subtotal']??0);
+        $subtotalGrupo+=$sub;
+        $totalGeneral+=$sub;
+        $rowsHtml.="<tr>
+            <td style='padding:6px 10px;border-bottom:1px solid #f0f0f0;font-size:10px;'>".xe($l['descripcion'])."</td>
+            <td style='padding:6px 10px;border-bottom:1px solid #f0f0f0;font-size:10px;text-align:center;'>".fmtMoney($l['cantidad'])."</td>
+            <td style='padding:6px 10px;border-bottom:1px solid #f0f0f0;font-size:10px;text-align:right;'>".fmtMoney($l['precio_unitario'])." &euro;</td>
+            <td style='padding:6px 10px;border-bottom:1px solid #f0f0f0;font-size:10px;text-align:right;font-weight:600;'>".fmtMoney($sub)." &euro;</td>
+        </tr>";
+    }
+    $catLabel=$catKey?xe($catKey):'Conceptos';
+    $gruposHtml.="
+    <tr><td colspan='4' style='background:#1a1a1a;color:#fff;padding:7px 10px;font-size:10px;font-weight:700;letter-spacing:0.5px;'>$catLabel</td></tr>
+    $rowsHtml
+    <tr><td colspan='3' style='padding:5px 10px;text-align:right;font-size:10px;color:#888;font-style:italic;'>Subtotal</td><td style='padding:5px 10px;text-align:right;font-size:10px;font-weight:600;color:#c0392b;'>".fmtMoney($subtotalGrupo)." &euro;</td></tr>";
+}
+
+$iva=(float)($p['iva_porcentaje']??21);
+$ivaImporte=(float)($p['iva_importe']??($totalGeneral*$iva/100));
+$total=(float)($p['total']??($totalGeneral+$ivaImporte));
+
+// Alcance como lista
+$alcanceHtml='';
+if($p['alcance_servicio']){
+    $lines=array_filter(explode("\n",$p['alcance_servicio']));
+    foreach($lines as $l){
+        $l=trim($l,'•- ');
+        if($l)$alcanceHtml.="<li style='margin-bottom:5px;'>".xe($l)."</li>";
+    }
+    if($alcanceHtml)$alcanceHtml="<ul style='padding-left:18px;'>$alcanceHtml</ul>";
+}
+
+// Condiciones estructuradas
+$condHtml='';
+$condFields=[
+    'condiciones_pago'=>'Condiciones de pago',
+    'condiciones_calendario'=>'Calendario de ejecución',
+    'condiciones_modificaciones'=>'Revisiones y modificaciones',
+    'condiciones_validez'=>'Validez del presupuesto',
+    'condiciones_garantia'=>'Garantía y seguimiento',
+];
+foreach($condFields as $field=>$label){
+    if(!empty($p[$field])){
+        $condHtml.="<tr>
+            <td style='padding:8px 10px;border-bottom:1px solid #f0f0f0;font-size:10px;font-weight:600;color:#1a1a1a;width:35%;'>$label</td>
+            <td style='padding:8px 10px;border-bottom:1px solid #f0f0f0;font-size:10px;color:#444;'>".xe($p[$field])."</td>
+        </tr>";
+    }
+}
+
+function pageHeader($adminLogo, $clientLogo, $emp, $numero, $fechaHoy){
+    $xe = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+    $adminLogoHtml = $adminLogo
+        ? "<img src='".$xe($adminLogo)."' style='height:32px;object-fit:contain;' onerror=\"this.style.display='none'\" alt='Empresa'>"
+        : "<span style='font-size:11px;font-weight:700;color:#1a1a1a;'>".$xe($emp['company_name'])."</span>";
+    $clientLogoHtml = $clientLogo
+        ? "<img src='".$xe($clientLogo)."' style='height:28px;object-fit:contain;' onerror=\"this.style.display='none'\" alt='Cliente'>"
+        : '';
+    return "
+    <div style='display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #c0392b;padding-bottom:8px;margin-bottom:16px;'>
+        <div style='display:flex;align-items:center;gap:12px;'>$adminLogoHtml</div>
+        <div style='text-align:center;font-size:9px;color:#888;'>
+            <span style='font-weight:600;color:#1a1a1a;'>".$xe($numero)."</span> &middot; ".$fechaHoy."
+        </div>
+        <div style='display:flex;align-items:center;gap:8px;'>$clientLogoHtml</div>
+    </div>";
+}
+
+function pageFooter($logoSymbio, $emp, $numero, $fechaHoy){
+    $xe = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+    return "
+    <div style='border-top:1px solid #eee;padding-top:8px;display:flex;justify-content:space-between;align-items:center;font-size:8px;color:#aaa;margin-top:20px;'>
+        <span>".$xe($emp['company_name'])." &middot; ".$xe($numero)." &middot; ".$fechaHoy."</span>
+        <div style='display:flex;align-items:center;gap:6px;'>
+            <img src='".$logoSymbio."' style='height:14px;opacity:0.5;' onerror=\"this.style.display='none'\">
+            <span style='font-size:7px;color:#bbb;'>Powered by SYMBIO</span>
+        </div>
+    </div>";
+}
 
 header('Content-Type: text/html; charset=UTF-8');
 ?>
 <!DOCTYPE html>
-<html>
+<html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>Presupuesto <?=xe($p['numero'])?></title>
+<title><?=$titulo?> — <?=$numero?></title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:30px;}
-.header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #c0392b;padding-bottom:16px;margin-bottom:20px;}
-.logo img{height:40px;object-fit:contain;}
-.doc-info{text-align:right;}
-.doc-info h1{font-size:22px;font-weight:700;color:#1a1a1a;}
-.doc-info .numero{font-size:14px;color:#c0392b;font-weight:700;margin-top:4px;}
-.doc-info .fecha{font-size:10px;color:#888;margin-top:2px;}
-.parties{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px;}
-.party{background:#f9f6f3;border-radius:8px;padding:14px;}
-.party h3{font-size:10px;font-weight:700;color:#c0392b;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;border-bottom:1px solid #e8ddd4;padding-bottom:4px;}
-.party p{font-size:10px;color:#333;line-height:1.7;}
-.party .name{font-size:12px;font-weight:700;color:#1a1a1a;margin-bottom:4px;}
-.section{margin-bottom:20px;}
-.section h2{font-size:11px;font-weight:700;color:#c0392b;text-transform:uppercase;letter-spacing:0.5px;border-bottom:1px solid #eee;padding-bottom:4px;margin-bottom:10px;}
-.section p{font-size:10px;color:#333;line-height:1.8;}
-table{width:100%;border-collapse:collapse;font-size:10px;}
-th{background:#1a1a1a;color:#fff;padding:6px 8px;text-align:left;font-size:9px;text-transform:uppercase;}
-td{padding:5px 8px;border-bottom:1px solid #f0f0f0;}
-.totals{margin-top:12px;display:flex;justify-content:flex-end;}
-.totals-box{background:#f9f6f3;border-radius:8px;padding:14px;min-width:260px;}
-.totals-row{display:flex;justify-content:space-between;padding:3px 0;font-size:10px;}
-.totals-row.total{border-top:2px solid #1a1a1a;margin-top:6px;padding-top:6px;font-size:13px;font-weight:700;color:#c0392b;}
-.badge{display:inline-block;padding:2px 10px;border-radius:10px;font-size:9px;font-weight:700;color:#fff;}
-.footer{margin-top:24px;border-top:1px solid #eee;padding-top:10px;display:flex;justify-content:space-between;align-items:center;font-size:8px;color:#aaa;}
-.footer img{height:24px;object-fit:contain;opacity:0.6;}
-.validez-box{background:#fff8e1;border:1px solid #f39c12;border-radius:6px;padding:8px 12px;font-size:9px;color:#856404;margin-top:10px;}
+body{font-family:'Josefin Sans',Arial,sans-serif;font-size:13px;color:#1a1a1a;background:#fff;padding:0;}
+.portada{min-height:100vh;display:flex;flex-direction:column;padding:0;page-break-after:always;}
+.portada-top{background:#1a1a1a;padding:32px 40px 24px;display:flex;justify-content:space-between;align-items:flex-start;}
+.portada-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 40px 32px;text-align:center;}
+.portada-admin-logo{margin-bottom:32px;}
+.portada-admin-logo img{height:70px;object-fit:contain;max-width:280px;}
+.portada-tag{display:inline-block;background:#c0392b;color:#fff;font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;padding:5px 16px;border-radius:20px;margin-bottom:20px;}
+.portada-titulo{font-size:26px;font-weight:700;color:#1a1a1a;line-height:1.3;margin-bottom:10px;max-width:600px;}
+.portada-subtitulo{font-size:13px;color:#666;margin-bottom:28px;max-width:500px;line-height:1.6;}
+.portada-client-logo{margin-bottom:16px;}
+.portada-client-logo img{height:50px;object-fit:contain;max-width:200px;}
+.portada-client-info{background:#f9f6f3;border-radius:8px;padding:12px 20px;margin-bottom:20px;text-align:left;min-width:280px;max-width:400px;}
+.portada-client-info .client-name{font-size:13px;font-weight:700;color:#1a1a1a;margin-bottom:4px;}
+.portada-client-info .client-detail{font-size:9px;color:#666;line-height:1.7;}
+.portada-meta{display:flex;gap:32px;justify-content:center;flex-wrap:wrap;margin-top:8px;}
+.portada-meta-item{text-align:center;}
+.portada-meta-item .lbl{font-size:8px;color:#aaa;text-transform:uppercase;letter-spacing:1px;margin-bottom:3px;}
+.portada-meta-item .val{font-size:13px;font-weight:700;color:#1a1a1a;}
+.portada-bottom{background:#f9f6f3;padding:20px 40px;display:flex;justify-content:space-between;align-items:center;border-top:3px solid #c0392b;}
+.portada-bottom-left{font-size:10px;color:#555;line-height:1.7;}
+.portada-bottom-left strong{color:#1a1a1a;font-size:12px;}
+.portada-bottom-right{font-size:8px;color:#aaa;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px;}
+.portada-bottom-right img{height:16px;opacity:0.4;}
+.page{padding:28px 36px;page-break-after:always;}
+.page:last-child{page-break-after:auto;}
+.section{margin-bottom:24px;}
+.section-title{font-size:13px;font-weight:700;color:#c0392b;text-transform:uppercase;letter-spacing:1px;border-bottom:2px solid #c0392b;padding-bottom:6px;margin-bottom:14px;}
+.section-text{font-size:10px;line-height:1.8;color:#333;}
+table{width:100%;border-collapse:collapse;}
+th{background:#1a1a1a;color:#fff;padding:7px 10px;text-align:left;font-size:10px;font-weight:600;letter-spacing:0.3px;}
+.totales-box{background:#f9f6f3;border-radius:8px;padding:16px;margin-top:12px;}
+.totales-row{display:flex;justify-content:space-between;padding:4px 0;font-size:11px;}
+.totales-row.grand{border-top:2px solid #1a1a1a;margin-top:8px;padding-top:8px;font-size:14px;font-weight:700;color:#c0392b;}
+@media print{.portada{page-break-after:always;}.page{page-break-after:always;}.page:last-child{page-break-after:auto;}}
 </style>
 </head>
 <body>
 
-<div class="header">
-  <div class="logo" style="display:flex;align-items:center;gap:12px;">
-    <?php if($adminLogo): ?>
-    <img src="<?=xe($adminLogo)?>" style="height:44px;object-fit:contain;" onerror="this.style.display='none'">
-    <?php elseif($adminAvatar): ?>
-    <img src="<?=xe($adminAvatar)?>" style="height:44px;width:44px;border-radius:50%;object-fit:cover;" onerror="this.style.display='none'">
-    <?php endif; ?>
+<!-- PORTADA -->
+<div class="portada">
+  <div class="portada-top">
     <div>
-      <p style="font-size:13px;font-weight:700;color:#1a1a1a;"><?=xe($adminCompany)?></p>
-      <?php if($adminUser&&$adminUser['client_tax_id']):?><p style="font-size:9px;color:#888;">NIF: <?=xe($adminUser['client_tax_id'])?></p><?php endif;?>
-      <?php if($adminUser&&$adminUser['client_address']):?><p style="font-size:9px;color:#888;"><?=xe($adminUser['client_address'])?><?=$adminUser['client_city']?' - '.xe($adminUser['client_city']):''?></p><?php endif;?>
-      <?php if($adminUser&&$adminUser['client_phone']):?><p style="font-size:9px;color:#888;">Tel: <?=xe($adminUser['client_phone'])?></p><?php endif;?>
-      <?php if($adminUser&&$adminUser['email']):?><p style="font-size:9px;color:#888;"><?=xe($adminUser['email'])?></p><?php endif;?>
+      <div style="font-size:8px;color:#888;letter-spacing:2px;text-transform:uppercase;margin-bottom:4px;">Propuesta de Servicios</div>
+      <div style="font-size:10px;color:#fff;font-weight:600;"><?=$numero?></div>
+    </div>
+    <div style="text-align:right;font-size:9px;color:#666;">
+      <?=fmtDate($p['fecha'])?><br>
+      <?php if($p['validez_hasta']): ?>
+      <span style="color:#888;">Válido hasta: <?=fmtDate($p['validez_hasta'])?></span>
+      <?php endif; ?>
     </div>
   </div>
-  <div class="doc-info">
-    <h1>PRESUPUESTO</h1>
-    <div class="numero"><?=xe($p['numero'])?></div>
-    <div class="fecha">Fecha: <?=$fechaPres?></div>
-    <div style="margin-top:6px;"><span class="badge" style="background:<?=$estColor?>"><?=$estLabel?></span></div>
+
+  <div class="portada-center">
+    <div class="portada-admin-logo">
+      <?php if($adminLogo): ?>
+      <img src="<?=xe($adminLogo)?>" onerror="this.style.display='none'" alt="<?=xe($emp['company_name'])?>">
+      <?php else: ?>
+      <div style="font-size:22px;font-weight:700;color:#1a1a1a;letter-spacing:-0.5px;"><?=xe($emp['company_name'])?></div>
+      <?php endif; ?>
+    </div>
+
+    <div class="portada-tag">Propuesta de Servicios</div>
+    <div class="portada-titulo"><?=$titulo?></div>
+
+    <?php if($p['descripcion_breve']): ?>
+    <div class="portada-subtitulo"><?=xe($p['descripcion_breve'])?></div>
+    <?php endif; ?>
+
+    <?php if($clientLogo): ?>
+    <div class="portada-client-logo">
+      <img src="<?=xe($clientLogo)?>" onerror="this.style.display='none'" alt="<?=xe($p['client_name']??'')?>">
+    </div>
+    <?php endif; ?>
+
+    <?php if($p['client_name']||$p['client_nif']||$p['client_address']||$p['client_email']||$p['client_website']): ?>
+    <div class="portada-client-info">
+      <?php if($p['client_name']): ?>
+      <div class="client-name"><?=xe($p['client_name'])?></div>
+      <?php endif; ?>
+      <div class="client-detail">
+        <?php if($p['client_nif']): ?><strong>NIF/CIF:</strong> <?=xe($p['client_nif'])?><br><?php endif; ?>
+        <?php if($p['client_address']): ?>
+          <?=xe($p['client_address'])?>
+          <?php if($p['client_city']): ?>, <?=xe($p['client_city'])?><?php endif; ?>
+          <?php if($p['client_province']): ?> (<?=xe($p['client_province'])?>)<?php endif; ?>
+          <?php if($p['client_postal']): ?> <?=xe($p['client_postal'])?><?php endif; ?>
+          <br>
+        <?php endif; ?>
+        <?php if($p['client_phone']): ?><strong>Tel:</strong> <?=xe($p['client_phone'])?><br><?php endif; ?>
+        <?php if($p['client_email']): ?><strong>Email:</strong> <?=xe($p['client_email'])?><br><?php endif; ?>
+        <?php if($p['client_website']): ?><strong>Web:</strong> <?=xe($p['client_website'])?><?php endif; ?>
+      </div>
+    </div>
+    <?php endif; ?>
+
+    <div class="portada-meta">
+      <?php if($p['client_name']): ?>
+      <div class="portada-meta-item">
+        <div class="lbl">Cliente</div>
+        <div class="val"><?=xe($p['client_name'])?></div>
+      </div>
+      <?php endif; ?>
+      <div class="portada-meta-item">
+        <div class="lbl">Fecha</div>
+        <div class="val"><?=fmtDate($p['fecha'])?></div>
+      </div>
+      <?php if($total>0): ?>
+      <div class="portada-meta-item">
+        <div class="lbl">Importe total</div>
+        <div class="val" style="color:#c0392b;"><?=fmtMoney($total)?> &euro;</div>
+      </div>
+      <?php endif; ?>
+    </div>
   </div>
-</div>
 
-<div class="parties">
-  <div class="party">
-    <h3>Emisor</h3>
-    <div class="name"><?=xe($emp['company_name'])?></div>
-    <?php if($emp['tax_id']):?><p>NIF: <?=xe($emp['tax_id'])?></p><?php endif;?>
-    <?php if($emp['address']):?><p><?=xe($emp['address'])?></p><?php endif;?>
-    <?php if($emp['phone']):?><p>Tel: <?=xe($emp['phone'])?></p><?php endif;?>
-    <?php if($emp['email']):?><p><?=xe($emp['email'])?></p><?php endif;?>
-  </div>
-  <div class="party">
-    <h3>Cliente</h3>
-    <?php if($p['bc_name']):?>
-    <div class="name"><?=xe($p['bc_name'])?></div>
-    <?php if($p['bc_nif']):?><p>NIF: <?=xe($p['bc_nif'])?></p><?php endif;?>
-    <?php if($p['bc_address']):?><p><?=xe($p['bc_address'])?><?=$p['bc_city']?' - '.xe($p['bc_city']):''?></p><?php endif;?>
-    <?php if($p['bc_phone']):?><p>Tel: <?=xe($p['bc_phone'])?></p><?php endif;?>
-    <?php if($p['bc_email']):?><p><?=xe($p['bc_email'])?></p><?php endif;?>
-    <?php if($p['rest_name']):?><p style="margin-top:4px;color:#c0392b;font-weight:600;">Restaurante: <?=xe($p['rest_name'])?></p><?php endif;?>
-    <?php else:?><p style="color:#888;">Sin cliente asignado</p><?php endif;?>
-  </div>
-</div>
-
-<div class="section">
-  <h2><?=xe($p['titulo'])?></h2>
-  <?php if($p['descripcion_breve']):?><p><?=nl2p($p['descripcion_breve'])?></p><?php endif;?>
-</div>
-
-<?php if($p['memoria_operaciones']):?>
-<div class="section">
-  <h2>Memoria de Operaciones</h2>
-  <p><?=nl2p($p['memoria_operaciones'])?></p>
-</div>
-<?php endif;?>
-
-<?php if($p['resumen_ejecutivo']):?>
-<div class="section">
-  <h2>Resumen Ejecutivo</h2>
-  <p><?=nl2p($p['resumen_ejecutivo'])?></p>
-</div>
-<?php endif;?>
-
-<div class="section">
-  <h2>Detalle de Servicios</h2>
-  <table>
-    <thead><tr>
-      <th>Descripcion</th>
-      <th style="text-align:center;width:60px">Cant.</th>
-      <th style="text-align:right;width:90px">Precio/ud</th>
-      <th style="text-align:center;width:50px">IVA</th>
-      <th style="text-align:right;width:90px">Total</th>
-    </tr></thead>
-    <tbody><?=$rows?></tbody>
-  </table>
-  <div class="totals">
-    <div class="totals-box">
-      <div class="totals-row"><span>Subtotal</span><span><?=f2($p['subtotal'])?> &euro;</span></div>
-      <?php if((float)$p['iva_porcentaje']>0):?>
-      <div class="totals-row"><span>IVA (<?=f2($p['iva_porcentaje'])?>%)</span><span><?=f2($p['iva_importe'])?> &euro;</span></div>
-      <?php endif;?>
-      <div class="totals-row total"><span>TOTAL</span><span><?=f2($p['total'])?> &euro;</span></div>
+  <div class="portada-bottom">
+    <div class="portada-bottom-left">
+      <strong><?=xe($emp['company_name'])?></strong><br>
+      <?php if($emp['razon_social']&&$emp['razon_social']!==$emp['company_name']): ?><span style="font-size:9px;color:#888;"><?=xe($emp['razon_social'])?></span><br><?php endif; ?>
+      <?php if($emp['tax_id']): ?><?=xe($emp['tax_id'])?><br><?php endif; ?>
+      <?php if($emp['address']): ?><?=xe($emp['address'])?><?=$emp['city']?' · '.xe($emp['city']):''?><?=$emp['province']?' ('.xe($emp['province']).')':''?><?=$emp['postal_code']?' '.xe($emp['postal_code']):''?><br><?php endif; ?>
+      <?php if($emp['phone']): ?><?=xe($emp['phone'])?> · <?php endif; ?><?=xe($emp['email'])?>
+      <?php if($emp['website']): ?><br><?=xe($emp['website'])?><?php endif; ?>
+    </div>
+    <div class="portada-bottom-right">
+      <img src="<?=$logoSymbio?>" onerror="this.style.display='none'" alt="SYMBIO">
+      <span>Powered by SYMBIO</span>
     </div>
   </div>
 </div>
 
-<?php if($p['condiciones']):?>
-<div class="section">
-  <h2>Condiciones</h2>
-  <p><?=nl2p($p['condiciones'])?></p>
+<!-- RESUMEN EJECUTIVO + ALCANCE -->
+<?php if($p['resumen_ejecutivo']||$alcanceHtml): ?>
+<div class="page">
+  <?=pageHeader($adminLogo,$clientLogo,$emp,$numero,$fechaHoy)?>
+  <?php if($p['resumen_ejecutivo']): ?>
+  <div class="section">
+    <div class="section-title">Resumen Ejecutivo</div>
+    <div class="section-text"><?=nl2br(xe($p['resumen_ejecutivo']))?></div>
+  </div>
+  <?php endif; ?>
+  <?php if($alcanceHtml): ?>
+  <div class="section">
+    <div class="section-title">Alcance del Servicio</div>
+    <div class="section-text"><?=$alcanceHtml?></div>
+  </div>
+  <?php endif; ?>
+  <?=pageFooter($logoSymbio,$emp,$numero,$fechaHoy)?>
 </div>
-<?php endif;?>
+<?php endif; ?>
 
-<?php if($p['dias_trabajo']>0||$validez!=='-'):?>
-<div class="validez-box">
-  <?php if($p['dias_trabajo']>0):?>Dias de trabajo estimados: <strong><?=(int)$p['dias_trabajo']?></strong> &nbsp;&nbsp;<?php endif;?>
-  <?php if($validez!=='-'):?>Valido hasta: <strong><?=$validez?></strong><?php endif;?>
+<!-- CONTENIDO DE LA PROPUESTA -->
+<?php if($p['contenido_propuesta']): ?>
+<div class="page">
+  <?=pageHeader($adminLogo,$clientLogo,$emp,$numero,$fechaHoy)?>
+  <div class="section">
+    <div class="section-title">Propuesta Detallada</div>
+    <div class="section-text"><?=nl2br(xe($p['contenido_propuesta']))?></div>
+  </div>
+  <?=pageFooter($logoSymbio,$emp,$numero,$fechaHoy)?>
 </div>
-<?php endif;?>
+<?php endif; ?>
 
-<?php if($p['notas']):?>
-<div class="section" style="margin-top:16px;">
-  <h2>Notas</h2>
-  <p style="background:#f9f9f9;padding:10px;border-radius:6px;"><?=nl2p($p['notas'])?></p>
+<!-- PROPUESTA ECONÓMICA -->
+<?php if(!empty($det)): ?>
+<div class="page">
+  <?=pageHeader($adminLogo,$clientLogo,$emp,$numero,$fechaHoy)?>
+  <div class="section">
+    <div class="section-title">Propuesta Económica</div>
+    <table>
+      <thead>
+        <tr>
+          <th>Concepto</th>
+          <th style="text-align:center;width:80px;">Cantidad</th>
+          <th style="text-align:right;width:100px;">Precio/ud.</th>
+          <th style="text-align:right;width:100px;">Importe</th>
+        </tr>
+      </thead>
+      <tbody><?=$gruposHtml?></tbody>
+    </table>
+    <div class="totales-box" style="margin-top:16px;">
+      <div class="totales-row"><span>Subtotal sin IVA</span><span><?=fmtMoney($totalGeneral)?> &euro;</span></div>
+      <div class="totales-row"><span>IVA (<?=(int)$iva?>%)</span><span><?=fmtMoney($ivaImporte)?> &euro;</span></div>
+      <div class="totales-row grand"><span>TOTAL IVA INCLUIDO</span><span><?=fmtMoney($total)?> &euro;</span></div>
+    </div>
+  </div>
+  <?=pageFooter($logoSymbio,$emp,$numero,$fechaHoy)?>
 </div>
-<?php endif;?>
+<?php endif; ?>
 
-<div class="footer">
-  <span>SYMBIO by CookinUp &nbsp;&middot;&nbsp; <?=$fechaHoy?> &nbsp;&middot;&nbsp; <?=xe($p['numero'])?></span>
-  <img src="<?=$logoSymbio?>" style="height:20px;opacity:0.5;" onerror="this.style.display='none'">
+<!-- CONDICIONES -->
+<?php if($condHtml||$p['condiciones']): ?>
+<div class="page">
+  <?=pageHeader($adminLogo,$clientLogo,$emp,$numero,$fechaHoy)?>
+  <div class="section">
+    <div class="section-title">Condiciones del Servicio</div>
+    <?php if($condHtml): ?>
+    <table><tbody><?=$condHtml?></tbody></table>
+    <?php endif; ?>
+    <?php if($p['condiciones']): ?>
+    <div class="section-text" style="margin-top:14px;"><?=nl2br(xe($p['condiciones']))?></div>
+    <?php endif; ?>
+  </div>
+
+  <div style="margin-top:40px;border-top:2px solid #c0392b;padding-top:20px;display:flex;justify-content:space-between;align-items:flex-start;gap:20px;">
+    <div style="flex:1;">
+      <p style="font-size:10px;color:#888;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">Emitido por</p>
+      <p style="font-size:11px;font-weight:700;color:#1a1a1a;"><?=xe($emp['company_name'])?></p>
+      <?php if($emp['razon_social']&&$emp['razon_social']!==$emp['company_name']): ?><p style="font-size:9px;color:#888;font-style:italic;"><?=xe($emp['razon_social'])?></p><?php endif; ?>
+      <?php if($emp['tax_id']): ?><p style="font-size:9px;color:#888;"><?=xe($emp['tax_id'])?></p><?php endif; ?>
+      <?php if($emp['address']): ?><p style="font-size:9px;color:#888;"><?=xe($emp['address'])?><?=$emp['city']?' · '.xe($emp['city']):''?><?=$emp['province']?' ('.xe($emp['province']).')':''?><?=$emp['postal_code']?' '.xe($emp['postal_code']):''?></p><?php endif; ?>
+      <?php if($emp['phone']): ?><p style="font-size:10px;color:#666;margin-top:4px;"><?=xe($emp['phone'])?></p><?php endif; ?>
+      <p style="font-size:10px;color:#666;"><?=xe($emp['email'])?></p>
+      <?php if($emp['website']): ?><p style="font-size:9px;color:#888;"><?=xe($emp['website'])?></p><?php endif; ?>
+    </div>
+    <?php if($p['client_name']||$p['client_nif']||$p['client_address']||$p['client_email']||$p['client_website']): ?>
+    <div style="flex:1;text-align:right;">
+      <p style="font-size:10px;color:#888;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">Presentado a</p>
+      <?php if($clientLogo): ?>
+      <img src="<?=xe($clientLogo)?>" style="height:36px;object-fit:contain;margin-bottom:6px;" onerror="this.style.display='none'">
+      <?php endif; ?>
+      <?php if($p['client_name']): ?><p style="font-size:11px;font-weight:700;color:#1a1a1a;"><?=xe($p['client_name'])?></p><?php endif; ?>
+      <?php if($p['client_nif']): ?><p style="font-size:9px;color:#888;margin-top:3px;"><?=xe($p['client_nif'])?></p><?php endif; ?>
+      <?php if($p['client_address']): ?>
+        <p style="font-size:9px;color:#888;">
+          <?=xe($p['client_address'])?>
+          <?php if($p['client_city']): ?>, <?=xe($p['client_city'])?><?php endif; ?>
+          <?php if($p['client_province']): ?> (<?=xe($p['client_province'])?>)<?php endif; ?>
+          <?php if($p['client_postal']): ?> <?=xe($p['client_postal'])?><?php endif; ?>
+        </p>
+      <?php endif; ?>
+      <?php if($p['client_phone']): ?><p style="font-size:9px;color:#888;"><?=xe($p['client_phone'])?></p><?php endif; ?>
+      <?php if($p['client_email']): ?><p style="font-size:10px;color:#666;"><?=xe($p['client_email'])?></p><?php endif; ?>
+      <?php if($p['client_website']): ?><p style="font-size:9px;color:#888;"><?=xe($p['client_website'])?></p><?php endif; ?>
+    </div>
+    <?php endif; ?>
+  </div>
+
+  <?=pageFooter($logoSymbio,$emp,$numero,$fechaHoy)?>
 </div>
+<?php endif; ?>
 
 </body>
 </html>

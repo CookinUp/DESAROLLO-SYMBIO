@@ -102,8 +102,8 @@ export default function AlbaranesTab() {
   }
 
   const printPdf = (id) => {
-    // PDF de albarán — pendiente de implementar
-    toast('PDF de albarán próximamente', { icon: '🔜' })
+    const token = encodeURIComponent(localStorage.getItem('accessToken') || '')
+    window.open(`/api/consultoria/albaran-pdf/${id}?token=${token}`, '_blank')
   }
 
   const totales = calcTotales()
@@ -154,17 +154,15 @@ export default function AlbaranesTab() {
                       <button onClick={() => printPdf(a.id)} className="text-gray-400 hover:text-blue-500" title="Imprimir PDF">
                         <FileText size={13} />
                       </button>
+                      <button onClick={() => openEdit(a.id)} className="text-gray-400 hover:text-symbio-red" title="Editar">
+                        <Edit2 size={13} />
+                      </button>
                       {!a.facturado ? (
-                        <>
-                          <button onClick={() => openEdit(a.id)} className="text-gray-400 hover:text-symbio-red" title="Editar">
-                            <Edit2 size={13} />
-                          </button>
-                          <button onClick={() => del(a.id)} className="text-gray-400 hover:text-red-500" title="Eliminar">
-                            <Trash2 size={13} />
-                          </button>
-                        </>
+                        <button onClick={() => del(a.id)} className="text-gray-400 hover:text-red-500" title="Eliminar">
+                          <Trash2 size={13} />
+                        </button>
                       ) : (
-                        <span className="text-xs text-gray-300 italic ml-1">Facturado</span>
+                        <span className="text-xs text-gray-300 italic ml-1">Fac.</span>
                       )}
                     </div>
                   </td>
@@ -177,7 +175,7 @@ export default function AlbaranesTab() {
 
       {/* Modal crear / editar */}
       {modal !== null && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl w-full max-w-3xl my-4 shadow-symbio-lg">
             <div className="flex items-center justify-between p-6 border-b">
               <h2 className="text-lg font-bold">
