@@ -458,9 +458,27 @@ export default function RegistrosPage() {
                     const esAgua = tipo === 'agua_cloro' || tipo === 'agua' || nombre.includes('grifo') || nombre.includes('agua') || nombre.includes('cloro')
                     const esAceite = tipo === 'aceite' || tipo === 'freidora'
                     return (
-                      <label className="label">
-                        {esAgua ? 'Cloro residual libre (mg/L)' : esAceite ? 'Compuestos polares (%)' : 'Valor / Medición'}
-                      </label>
+                      <>
+                        {esAgua && (
+                          <div className="mb-2">
+                            <label className="label text-xs">Punto de medición</label>
+                            <select value={form.puntoMedicion||''} onChange={e=>setForm(f=>({...f,puntoMedicion:e.target.value}))} className="input-field text-sm">
+                              <option value="">Seleccionar punto...</option>
+                              <option value="Grifo cocina">Grifo cocina</option>
+                              <option value="Grifo barra">Grifo barra</option>
+                              <option value="Grifo office">Grifo office</option>
+                              <option value="Grifo zona fría">Grifo zona fría</option>
+                              <option value="Grifo vestuarios">Grifo vestuarios</option>
+                              <option value="Grifo terraza">Grifo terraza</option>
+                              <option value="Depósito principal">Depósito principal</option>
+                              <option value="Otro punto">Otro punto</option>
+                            </select>
+                          </div>
+                        )}
+                        <label className="label">
+                          {esAgua ? 'Cloro residual libre (mg/L)' : esAceite ? 'Compuestos polares (%)' : 'Valor / Medición'}
+                        </label>
+                      </>
                     )
                   })()}
                   <input type="number" step="0.01" value={form.valorNumerico??''} onChange={e=>setForm(f=>({...f,valorNumerico:e.target.value}))} className="input-field" 
@@ -525,6 +543,11 @@ export default function RegistrosPage() {
                       <label className="label text-xs">Proveedor</label>
                       <input type="text" placeholder="Nombre proveedor" value={form.productoLimpieza||''} onChange={e=>setForm(f=>({...f,productoLimpieza:e.target.value}))} className="input-field text-sm" />
                     </div>
+                  </div>
+                  <div>
+                    <label className="label text-xs">Nº Lote / Albarán *</label>
+                    <input type="text" placeholder="Ej: LOT-2026-001, Albarán 12345..." value={form.puntoMedicion||''} onChange={e=>setForm(f=>({...f,puntoMedicion:e.target.value}))} className="input-field text-sm" />
+                    <p className="text-xs text-gray-400 mt-0.5">Obligatorio según RD 1420/2006 — conservar 2 años</p>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>

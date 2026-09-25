@@ -35,21 +35,7 @@ $adminCompany=$adminUser?($adminUser['client_company']??''):$emp['company_name']
 function xe($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function fDate($d){return $d?date('d/m/Y',strtotime($d)):'-';}
 function fTime($t){return $t?substr($t,0,5):'-';}
-// Obtener nombre del item con fallback a campos legacy
-function getNombreItem($r, $tipo=''){
-    // Primero intentar nombre_item (nuevo campo dedicado)
-    if(!empty($r['nombre_item'])) return $r['nombre_item'];
-    // Fallback: codigo_equipo — pero solo si no parece una cantidad numérica
-    $ce=$r['codigo_equipo']??'';
-    if(!empty($ce)){
-        // Si es un número puro (cantidad), no usarlo como nombre de producto
-        if(is_numeric(str_replace([',','.',' ','kg','l','lt','g','ml'],'',$ce))) return '-';
-        return $ce;
-    }
-    return '-';
-}
 
-// Celda de incidencia + acción correctora
 function incidenciaCell($r){
     if($r['estado']==='no_aplica') return "<td colspan='2' style='color:#888;text-align:center'>N/A</td>";
     if($r['estado']==='correcto') return "<td style='color:#27ae60;font-weight:700'>✅ No</td><td style='color:#888'>—</td>";

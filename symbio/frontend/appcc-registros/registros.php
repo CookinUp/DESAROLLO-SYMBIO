@@ -76,12 +76,20 @@ if($method==='POST'){
     $productoLimpieza=sanitize($body['productoLimpieza']??'');
     $metodoLimpieza=sanitize($body['metodoLimpieza']??'');
     $verificadoPor=sanitize($body['verificadoPor']??'');
-    
+    $superficieZona=sanitize($body['superficieZona']??'');
+    $puntoMedicion=sanitize($body['puntoMedicion']??'');
+
     // Verificar si las columnas de limpieza existen
     $hasLimpiezaCols=false;
     try{$test=Database::get("SELECT producto_limpieza FROM appcc_registros LIMIT 1");$hasLimpiezaCols=true;}catch(Exception $e){}
-    
-    if($hasLimpiezaCols){
+    // Verificar si existen columnas superficie_zona y punto_medicion
+    $hasExtraCols=false;
+    try{$test=Database::get("SELECT superficie_zona FROM appcc_registros LIMIT 1");$hasExtraCols=true;}catch(Exception $e){}
+
+    if($hasLimpiezaCols && $hasExtraCols){
+        Database::run("INSERT INTO appcc_registros (equipo_id,restaurant_id,client_id,fecha,hora,temperatura,valor_numerico,estado,observaciones,producto_limpieza,metodo_limpieza,verificado_por,superficie_zona,punto_medicion,foto_url,accion_correctora,accion_fecha,firmado_por_id,firmado_por_nombre,mes_anio,validado,validado_por_id,validado_por_nombre,validado_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            [$equipoId,$eq['restaurant_id'],$clientId,$fecha,$body['hora']??date('H:i'),$body['temperatura']??null,$body['valorNumerico']??null,$estado,sanitize($body['observaciones']??''),$productoLimpieza,$metodoLimpieza,$verificadoPor,$superficieZona,$puntoMedicion,$body['fotoUrl']??null,sanitize($body['accionCorrectora']??''),$body['accionFecha']??null,$user['id'],$firmadoPor,$mes,$autoValidado,$validadoPorId,$validadoPorNombre,$validadoAt]);
+    } elseif($hasLimpiezaCols){
         Database::run("INSERT INTO appcc_registros (equipo_id,restaurant_id,client_id,fecha,hora,temperatura,valor_numerico,estado,observaciones,producto_limpieza,metodo_limpieza,verificado_por,foto_url,accion_correctora,accion_fecha,firmado_por_id,firmado_por_nombre,mes_anio,validado,validado_por_id,validado_por_nombre,validado_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [$equipoId,$eq['restaurant_id'],$clientId,$fecha,$body['hora']??date('H:i'),$body['temperatura']??null,$body['valorNumerico']??null,$estado,sanitize($body['observaciones']??''),$productoLimpieza,$metodoLimpieza,$verificadoPor,$body['fotoUrl']??null,sanitize($body['accionCorrectora']??''),$body['accionFecha']??null,$user['id'],$firmadoPor,$mes,$autoValidado,$validadoPorId,$validadoPorNombre,$validadoAt]);
     } else {

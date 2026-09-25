@@ -235,10 +235,11 @@ export default function FacturasTab() {
                 <div>
                   <label className="label text-xs">Estado</label>
                   <select value={form.estado || 'pendiente'} onChange={e => setForm(p => ({ ...p, estado: e.target.value }))} className="input-field text-sm">
+                    <option value="borrador">Borrador</option>
                     <option value="pendiente">Pendiente</option>
                     <option value="pagada">Pagada</option>
                     <option value="vencida">Vencida</option>
-                    <option value="cancelada">Cancelada</option>
+                    <option value="anulada">Anulada</option>
                   </select>
                 </div>
                 <div className="col-span-2">
@@ -330,7 +331,16 @@ export default function FacturasTab() {
               <button onClick={() => setModal(null)} className="text-gray-400 hover:text-red-500">✕</button>
             </div>
             <div className="p-5 space-y-3">
-              
+              <div>
+                <label className="label text-xs">Estado</label>
+                <select value={form.estado || 'pendiente'} onChange={e => setForm(p => ({ ...p, estado: e.target.value }))} className="input-field text-sm">
+                  <option value="borrador">Borrador</option>
+                  <option value="pendiente">Pendiente</option>
+                  <option value="pagada">Pagada</option>
+                  <option value="vencida">Vencida</option>
+                  <option value="anulada">Anulada</option>
+                </select>
+              </div>
               {form.estado === 'pagada' && (
                 <div>
                   <label className="label text-xs">Fecha de pago</label>
