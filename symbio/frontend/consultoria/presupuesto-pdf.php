@@ -61,7 +61,7 @@ $logoSymbio='https://symbio.cookinup.es/logo-symbio.png';
 $clientLogo=$p['client_logo']??'';
 $adminLogo=$emp['logo_url']??'';
 
-function xe($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+function xe($v){return html_entity_decode((string)$v,ENT_QUOTES|ENT_HTML5,'UTF-8');}
 function fmtMoney($v){return number_format((float)$v,2,',','.');}
 function fmtDate($d){return $d?date('d/m/Y',strtotime($d)):'';}
 

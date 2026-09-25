@@ -13,7 +13,7 @@ export default function GastosTab() {
   const [gastos, setGastos] = useState([])
   const [totalGastos, setTotalGastos] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [modal, setModal] = useState(null) // null | 'create' | id
+  const [modal, setModal] = useState(null)
   const [form, setForm] = useState({})
   const [saving, setSaving] = useState(false)
   const [filterBc, setFilterBc] = useState('')
@@ -33,21 +33,12 @@ export default function GastosTab() {
   useEffect(() => { load() }, [filterBc])
 
   const openCreate = () => {
-    setForm({
-      fecha: new Date().toISOString().split('T')[0],
-      cantidad: 1,
-      precioUnitario: 0,
-      businessClientId: filterBc || ''
-    })
+    setForm({ fecha: new Date().toISOString().split('T')[0], cantidad: 1, precioUnitario: 0, businessClientId: filterBc || '' })
     setModal('create')
   }
 
   const openEdit = (g) => {
-    setForm({
-      ...g,
-      businessClientId: g.business_client_id,
-      precioUnitario: g.precio_unitario,
-    })
+    setForm({ ...g, businessClientId: g.business_client_id, precioUnitario: g.precio_unitario })
     setModal(g.id)
   }
 
@@ -57,13 +48,8 @@ export default function GastosTab() {
     if (!form.concepto) { toast.error('El concepto es requerido'); return }
     setSaving(true)
     try {
-      if (modal === 'create') {
-        await api.post('/consultoria/gastos', form)
-        toast.success('Gasto registrado')
-      } else {
-        await api.put(`/consultoria/gastos/${modal}`, form)
-        toast.success('Gasto actualizado')
-      }
+      if (modal === 'create') { await api.post('/consultoria/gastos', form); toast.success('Gasto registrado') }
+      else { await api.put(`/consultoria/gastos/${modal}`, form); toast.success('Gasto actualizado') }
       setModal(null); load()
     } catch { toast.error('Error guardando') }
     finally { setSaving(false) }
@@ -89,54 +75,42 @@ export default function GastosTab() {
 
       {/* KPI total */}
       {totalGastos > 0 && (
-        <div className="bg-orange-50 rounded-xl p-3 text-center inline-block">
+        <div className="bg-orange-50 rounded-xl p-3 inline-block">
           <p className="text-xs text-orange-600">Total gastos{filterBc ? ' (cliente)' : ''}</p>
           <p className="font-bold text-orange-800 text-lg">{fmtMoney(totalGastos)}</p>
         </div>
       )}
 
+      {/* Cards estilo VisitasTab */}
       {gastos.length === 0 ? (
         <div className="text-center py-12 text-gray-400 border-2 border-dashed rounded-xl">Sin gastos registrados</div>
       ) : (
-        <div className="table-container">
-          <table className="table text-sm">
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Concepto</th>
-                <th>Cliente</th>
-                <th>Cant.</th>
-                <th>Precio/ud</th>
-                <th>Total</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {gastos.map(g => (
-                <tr key={g.id}>
-                  <td className="text-xs">{fmtDate(g.fecha)}</td>
-                  <td className="font-medium">{g.concepto}</td>
-                  <td className="text-xs text-gray-500">{g.business_client_name || '—'}</td>
-                  <td className="text-center text-xs">{g.cantidad}</td>
-                  <td className="text-right text-xs">{fmtMoney(g.precio_unitario)}</td>
-                  <td className="font-semibold text-orange-600">{fmtMoney(g.total)}</td>
-                  <td>
-                    <div className="flex gap-1">
-                      <button onClick={() => openEdit(g)} className="text-gray-400 hover:text-symbio-red"><Edit2 size={13} /></button>
-                      <button onClick={() => del(g.id)} className="text-gray-400 hover:text-red-500"><Trash2 size={13} /></button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-3">
+          {gastos.map(g => (
+            <div key={g.id} className="card border border-gray-100">
+              <div className="flex items-start justify-between">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
+                    <span className="font-semibold text-sm">{g.concepto}</span>
+                  </div>
+                  <p className="text-xs text-gray-500">{g.business_client_name || '—'} · {fmtDate(g.fecha)}</p>
+                  <p className="text-xs text-gray-400">{g.cantidad} × {fmtMoney(g.precio_unitario)}</p>
+                  <p className="font-bold text-orange-600 mt-1">{fmtMoney(g.total)}</p>
+                </div>
+                <div className="flex gap-1 flex-shrink-0 ml-2">
+                  <button onClick={() => openEdit(g)} className="text-gray-400 hover:text-symbio-red"><Edit2 size={13} /></button>
+                  <button onClick={() => del(g.id)} className="text-gray-400 hover:text-red-500"><Trash2 size={13} /></button>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
       {/* Modal crear / editar */}
       {modal !== null && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center p-2 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-symbio-lg">
+          <div className="bg-white rounded-2xl w-full max-w-md my-4 shadow-symbio-lg">
             <div className="flex items-center justify-between p-5 border-b">
               <h2 className="font-bold">{modal === 'create' ? 'Nuevo gasto' : 'Editar gasto'}</h2>
               <button onClick={() => setModal(null)} className="text-gray-400 hover:text-red-500">✕</button>

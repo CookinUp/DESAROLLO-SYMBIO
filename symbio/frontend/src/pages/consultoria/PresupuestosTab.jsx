@@ -20,8 +20,12 @@ export default function PresupuestosTab() {
   const [filterEstado, setFilterEstado] = useState('')
   const [activeSection, setActiveSection] = useState('basico')
   const clients = useBusinessClients()
-  const restaurants = useRestaurants()
+  const allRestaurants = useRestaurants()
   const servicios = useServicios()
+  // Filtrar restaurantes por cliente seleccionado
+  const restaurants = form.businessClientId
+    ? allRestaurants.filter(r => r.business_client_id == form.businessClientId)
+    : allRestaurants
 
   const load = async () => {
     setLoading(true)
@@ -151,47 +155,33 @@ export default function PresupuestosTab() {
         <button onClick={openCreate} className="btn-primary btn-sm"><Plus size={14} />Nuevo presupuesto</button>
       </div>
 
-      {/* Tabla */}
+      {/* Cards estilo VisitasTab */}
       {presupuestos.length === 0 ? (
         <div className="text-center py-12 text-gray-400 border-2 border-dashed rounded-xl">Sin presupuestos todavía</div>
       ) : (
-        <div className="table-container">
-          <table className="table text-sm">
-            <thead>
-              <tr>
-                <th>Nº</th>
-                <th>Título</th>
-                <th>Cliente</th>
-                <th>Fecha</th>
-                <th>Total</th>
-                <th>Estado</th>
-                <th className="text-center">Entregado</th>
-                <th className="text-center">Aceptado</th>
-                <th className="text-center">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {presupuestos.map(p => (
-                <tr key={p.id}>
-                  <td className="font-mono text-xs text-gray-500">{p.numero}</td>
-                  <td className="font-medium max-w-xs truncate">{p.titulo}</td>
-                  <td className="text-xs text-gray-500">{p.client_name || '—'}</td>
-                  <td className="text-xs">{fmtDate(p.fecha)}</td>
-                  <td className="font-semibold text-symbio-red">{fmtMoney(p.total)}</td>
-                  <td><span className={`badge ${ESTADO_COLORS[p.estado]}`}>{p.estado}</span></td>
-                  <td className="text-center">{p.entregado ? <CheckCircle size={14} className="text-green-600 mx-auto" /> : <XCircle size={14} className="text-gray-300 mx-auto" />}</td>
-                  <td className="text-center">{p.aceptado ? <CheckCircle size={14} className="text-green-600 mx-auto" /> : <XCircle size={14} className="text-gray-300 mx-auto" />}</td>
-                  <td>
-                    <div className="flex gap-1 justify-center">
-                      <button onClick={() => printPdf(p.id)} className="text-gray-400 hover:text-blue-500" title="PDF"><FileText size={13} /></button>
-                      <button onClick={() => openEdit(p.id)} className="text-gray-400 hover:text-symbio-red" title="Editar"><Edit2 size={13} /></button>
-                      <button onClick={() => del(p.id)} className="text-gray-400 hover:text-red-500" title="Eliminar"><Trash2 size={13} /></button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-3">
+          {presupuestos.map(p => (
+            <div key={p.id} className="card border border-gray-100">
+              <div className="flex items-start justify-between">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
+                    <span className="font-mono text-xs text-gray-400">{p.numero}</span>
+                    <span className={`badge ${ESTADO_COLORS[p.estado]}`}>{p.estado}</span>
+                    {p.entregado ? <CheckCircle size={13} className="text-green-500" title="Entregado" /> : null}
+                    {p.aceptado ? <CheckCircle size={13} className="text-blue-500" title="Aceptado" /> : null}
+                  </div>
+                  <p className="font-semibold text-sm">{p.titulo}</p>
+                  <p className="text-xs text-gray-500">{p.client_name || '—'} · {fmtDate(p.fecha)}</p>
+                  <p className="font-bold text-symbio-red mt-1">{fmtMoney(p.total)}</p>
+                </div>
+                <div className="flex gap-1 flex-shrink-0 ml-2">
+                  <button onClick={() => printPdf(p.id)} className="text-gray-400 hover:text-blue-500" title="PDF"><FileText size={13} /></button>
+                  <button onClick={() => openEdit(p.id)} className="text-gray-400 hover:text-symbio-red"><Edit2 size={13} /></button>
+                  <button onClick={() => del(p.id)} className="text-gray-400 hover:text-red-500"><Trash2 size={13} /></button>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -224,7 +214,7 @@ export default function PresupuestosTab() {
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div><label className="label">Cliente</label>
-                      <select value={form.businessClientId || ''} onChange={e => setForm(p => ({ ...p, businessClientId: e.target.value }))} className="input-field">
+                      <select value={form.businessClientId || ''} onChange={e => setForm(p => ({ ...p, businessClientId: e.target.value, restaurantId: '' }))} className="input-field">
                         <option value="">— Sin cliente —</option>
                         {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </select>

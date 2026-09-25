@@ -61,8 +61,8 @@ export default function VisitasTab() {
   }
 
   const printPdf = (id) => {
-    const token = localStorage.getItem('accessToken')
-    window.open(`/api/consultoria/visitas/${id}/pdf?token=${token}`, '_blank')
+    const token = encodeURIComponent(localStorage.getItem('accessToken') || '')
+    window.open(`/api/consultoria/visita-pdf/${id}?token=${token}`, '_blank')
   }
 
   if (loading) return <div className="flex justify-center py-12"><div className="spinner w-8 h-8" /></div>

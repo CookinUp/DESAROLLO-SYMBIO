@@ -20,7 +20,7 @@ $adminName=$adminUser?trim(($adminUser['first_name']??'').' '.($adminUser['last_
 $adminCompany=$adminUser?($adminUser['client_company']??$adminName):$adminName;
 $adminLogo=$adminUser?($adminUser['client_logo']??''):'';
 
-function xe($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+function xe($v){return html_entity_decode((string)$v,ENT_QUOTES|ENT_HTML5,'UTF-8');}
 function f2($v){return number_format((float)$v,2,',','.');}
 
 $fechaHoy=date('d/m/Y');

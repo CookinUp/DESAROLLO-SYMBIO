@@ -9,6 +9,7 @@ if($method==='GET'){
     $where='WHERE g.client_id=? AND g.is_active=1';$params=[$clientId];
     if($bcId){$where.=' AND g.business_client_id=?';$params[]=$bcId;}
     $gastos=Database::all("SELECT g.*,bc.name as business_client_name FROM consultoria_gastos g LEFT JOIN business_clients bc ON g.business_client_id=bc.id $where ORDER BY g.fecha DESC",$params);
+    $gastos=array_map('desanitizeRow',$gastos);
     $total=Database::get("SELECT SUM(total) as total FROM consultoria_gastos WHERE client_id=? AND is_active=1".($bcId?" AND business_client_id=$bcId":''),[$clientId]);
     Response::success(['gastos'=>$gastos,'total'=>(float)($total['total']??0)]);
 }

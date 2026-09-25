@@ -22,6 +22,7 @@ if($method==='GET'){
     $where='WHERE v.client_id=? AND v.is_active=1';$params=[$clientId];
     if($bcId){$where.=' AND v.business_client_id=?';$params[]=$bcId;}
     $visitas=Database::all("SELECT v.*,bc.name as business_client_name,r.name as restaurant_name FROM consultoria_visitas v LEFT JOIN business_clients bc ON v.business_client_id=bc.id LEFT JOIN restaurants r ON v.restaurant_id=r.id $where ORDER BY v.fecha_visita DESC",$params);
+    $visitas=array_map('desanitizeRow',$visitas);
     Response::success(['visitas'=>$visitas]);
 }
 if($method==='POST'){

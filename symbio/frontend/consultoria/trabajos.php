@@ -10,6 +10,7 @@ if($method==='GET'){
     if($bcId){$where.=' AND t.business_client_id=?';$params[]=$bcId;}
     if($cobrado!==''){$where.=' AND t.cobrado=?';$params[]=(int)$cobrado;}
     $trabajos=Database::all("SELECT t.*,bc.name as business_client_name,r.name as restaurant_name,s.nombre as servicio_nombre FROM consultoria_trabajos t LEFT JOIN business_clients bc ON t.business_client_id=bc.id LEFT JOIN restaurants r ON t.restaurant_id=r.id LEFT JOIN consultoria_servicios s ON t.servicio_id=s.id $where ORDER BY t.fecha DESC",$params);
+    $trabajos=array_map('desanitizeRow',$trabajos);
     // Totales
     $totales=Database::get("SELECT SUM(total) as total_facturado,SUM(CASE WHEN cobrado=1 THEN total ELSE 0 END) as total_cobrado,SUM(CASE WHEN cobrado=0 THEN total ELSE 0 END) as total_pendiente FROM consultoria_trabajos WHERE client_id=? AND is_active=1".($bcId?" AND business_client_id=$bcId":''),[$clientId]);
     Response::success(['trabajos'=>$trabajos,'totales'=>$totales]);

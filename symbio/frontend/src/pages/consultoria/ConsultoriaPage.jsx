@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { Briefcase, Users, FileText, ClipboardList, Receipt, CreditCard, TrendingDown, Eye, Lock } from 'lucide-react'
+import { useState } from 'react'
+import { Briefcase, Users, FileText, ClipboardList, Receipt, CreditCard, TrendingDown, Eye, Lock, Tag } from 'lucide-react'
 import useAuthStore from '../../hooks/useAuthStore'
 import PresupuestosTab from './PresupuestosTab'
 import TrabajosTab from './TrabajosTab'
@@ -8,6 +8,7 @@ import VisitasTab from './VisitasTab'
 import AlbaranesTab from './AlbaranesTab'
 import FacturasTab from './FacturasTab'
 import HistorialTab from './HistorialTab'
+import ServiciosTab from './ServiciosTab'
 
 const TABS = [
   { id: 'presupuestos', label: 'Presupuestos', icon: FileText },
@@ -17,13 +18,13 @@ const TABS = [
   { id: 'gastos',       label: 'Gastos',       icon: TrendingDown },
   { id: 'visitas',      label: 'Visitas',      icon: Eye },
   { id: 'historial',    label: 'Historial',    icon: Users },
+  { id: 'servicios',    label: 'Servicios',    icon: Tag },
 ]
 
 export default function ConsultoriaPage() {
   const { user } = useAuthStore()
   const [activeTab, setActiveTab] = useState('presupuestos')
 
-  // Verificar acceso al módulo
   const isSuperAdmin = user?.role === 'superadmin'
   const isRafa = user?.email === 'rafa.dasilva@cookinup.es'
   const hasAccess = isSuperAdmin || isRafa || user?.mod_consultoria === 1
@@ -55,7 +56,6 @@ export default function ConsultoriaPage() {
 
   return (
     <div className="space-y-4">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-symbio-black flex items-center gap-2">
@@ -65,7 +65,6 @@ export default function ConsultoriaPage() {
         </div>
       </div>
 
-      {/* Tabs */}
       <div className="bg-white rounded-xl shadow-symbio overflow-hidden">
         <div className="flex overflow-x-auto border-b border-gray-100">
           {TABS.map(tab => (
@@ -83,6 +82,7 @@ export default function ConsultoriaPage() {
           {activeTab === 'gastos'       && <GastosTab />}
           {activeTab === 'visitas'      && <VisitasTab />}
           {activeTab === 'historial'    && <HistorialTab />}
+          {activeTab === 'servicios'    && <ServiciosTab />}
         </div>
       </div>
     </div>

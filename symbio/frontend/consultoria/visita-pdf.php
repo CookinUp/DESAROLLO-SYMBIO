@@ -24,7 +24,7 @@ if($v['hora_inicio']&&$v['hora_fin']){
 }
 $estrellas=$v['valoracion']?str_repeat('★',$v['valoracion']).str_repeat('☆',5-$v['valoracion']):'';
 
-function xe($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+function xe($v){return html_entity_decode((string)$v,ENT_QUOTES|ENT_HTML5,'UTF-8');}
 function nl($v){return nl2br(htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8'));}
 
 header('Content-Type: text/html; charset=UTF-8');

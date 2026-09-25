@@ -85,31 +85,28 @@ export default function TrabajosTab() {
       {trabajos.length === 0 ? (
         <div className="text-center py-12 text-gray-400 border-2 border-dashed rounded-xl">Sin trabajos registrados</div>
       ) : (
-        <div className="table-container">
-          <table className="table text-sm">
-            <thead><tr><th>Fecha</th><th>Descripción</th><th>Cliente</th><th>Cant.</th><th>Precio/ud</th><th>Total</th><th>Cobrado</th><th></th></tr></thead>
-            <tbody>
-              {trabajos.map(t => (
-                <tr key={t.id}>
-                  <td className="text-xs">{fmtDate(t.fecha)}</td>
-                  <td className="font-medium">{t.descripcion}</td>
-                  <td className="text-xs text-gray-500">{t.business_client_name||'—'}</td>
-                  <td className="text-center">{t.cantidad}</td>
-                  <td className="text-right">{fmtMoney(t.precio_unitario)}</td>
-                  <td className="font-semibold text-symbio-red text-right">{fmtMoney(t.total)}</td>
-                  <td className="text-center">
-                    {t.cobrado ? <CheckCircle size={14} className="text-green-600 mx-auto" /> : <XCircle size={14} className="text-gray-300 mx-auto" />}
-                  </td>
-                  <td>
-                    <div className="flex gap-1">
-                      <button onClick={() => openEdit(t)} className="text-gray-400 hover:text-symbio-red"><Edit2 size={13} /></button>
-                      <button onClick={() => del(t.id)} className="text-gray-400 hover:text-red-500"><Trash2 size={13} /></button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-3">
+          {trabajos.map(t => (
+            <div key={t.id} className="card border border-gray-100">
+              <div className="flex items-start justify-between">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
+                    <span className="font-semibold text-sm">{t.descripcion}</span>
+                    {t.cobrado
+                      ? <span className="badge badge-green">Cobrado</span>
+                      : <span className="badge badge-yellow">Pendiente</span>}
+                  </div>
+                  <p className="text-xs text-gray-500">{t.business_client_name || '—'} · {fmtDate(t.fecha)}</p>
+                  <p className="text-xs text-gray-400">{t.cantidad} × {fmtMoney(t.precio_unitario)}</p>
+                  <p className="font-bold text-symbio-red mt-1">{fmtMoney(t.total)}</p>
+                </div>
+                <div className="flex gap-1 flex-shrink-0 ml-2">
+                  <button onClick={() => openEdit(t)} className="text-gray-400 hover:text-symbio-red"><Edit2 size={13} /></button>
+                  <button onClick={() => del(t.id)} className="text-gray-400 hover:text-red-500"><Trash2 size={13} /></button>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 

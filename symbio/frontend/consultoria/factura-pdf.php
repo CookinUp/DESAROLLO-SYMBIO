@@ -19,7 +19,7 @@ $adminName=$adminUser?trim(($adminUser['first_name']??'').' '.($adminUser['last_
 $adminCompany=$adminUser?($adminUser['client_company']??$adminName):$adminName;
 $adminLogo=$adminUser?($adminUser['client_logo']??''):'';
 
-function xe($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+function xe($v){return html_entity_decode((string)$v,ENT_QUOTES|ENT_HTML5,'UTF-8');}
 function f2($v){return number_format((float)$v,2,',','.');}
 
 $fechaHoy=date('d/m/Y');
@@ -27,7 +27,8 @@ $fechaFac=$f['fecha']?date('d/m/Y',strtotime($f['fecha'])):$fechaHoy;
 $fechaVenc=$f['fecha_vencimiento']?date('d/m/Y',strtotime($f['fecha_vencimiento'])):'-';
 $fechaPago=$f['fecha_pago']?date('d/m/Y',strtotime($f['fecha_pago'])):null;
 
-$estadoBadge=['pendiente'=>['#e67e22','Pendiente'],'pagada'=>['#27ae60','Pagada'],'vencida'=>['#c0392b','Vencida'],'cancelada'=>['#888','Cancelada']];
+$esRectificativa=str_starts_with($f['numero']??'','RECT-');
+$estadoBadge=['pendiente'=>['#e67e22','Pendiente'],'pagada'=>['#27ae60','Pagada'],'vencida'=>['#c0392b','Vencida'],'cancelada'=>['#888','Cancelada'],'anulada'=>['#888','Anulada']];
 [$estColor,$estLabel]=$estadoBadge[$f['estado']]??['#888',$f['estado']];
 
 // Filas albaranes
@@ -95,14 +96,20 @@ td{padding:5px 8px;border-bottom:1px solid #f0f0f0;}
     <p style="font-size:10px;color:#888;margin-top:4px;"><?=xe($adminCompany)?></p>
   </div>
   <div class="doc-info">
-    <h1>FACTURA</h1>
+    <h1><?=$esRectificativa?'FACTURA RECTIFICATIVA':'FACTURA'?></h1>
     <div class="numero"><?=xe($f['numero'])?></div>
+    <?php if($esRectificativa): ?>
+    <div style="font-size:9px;color:#c0392b;margin-top:2px;font-weight:600;">Documento rectificativo — importes negativos</div>
+    <?php endif; ?>
     <div class="fecha">Fecha: <?=$fechaFac?></div>
     <div style="margin-top:6px;">
       <span class="badge" style="background:<?=$estColor?>"><?=$estLabel?></span>
     </div>
-    <?php if($f['estado']==='pagada'&&$fechaPago): ?>
-      <div class="paid-stamp">PAGADA <?=$fechaPago?></div>
+    <?php if($f['estado']==='pagada'): ?>
+      <div class="paid-stamp">PAGADA<?=$fechaPago?' '.$fechaPago:''?></div>
+    <?php endif; ?>
+    <?php if($f['estado']==='anulada'): ?>
+      <div class="paid-stamp" style="border-color:#c0392b;color:#c0392b;">ANULADA</div>
     <?php endif; ?>
   </div>
 </div>

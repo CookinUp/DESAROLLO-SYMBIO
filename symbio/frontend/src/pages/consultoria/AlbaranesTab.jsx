@@ -7,14 +7,19 @@ import { useBusinessClients, useRestaurants, useServicios, fmtDate, fmtMoney } f
 export default function AlbaranesTab() {
   const [albaranes, setAlbaranes] = useState([])
   const [loading, setLoading] = useState(true)
-  const [modal, setModal] = useState(null) // null | 'create' | id
+  const [modal, setModal] = useState(null)
   const [form, setForm] = useState({})
   const [lineas, setLineas] = useState([])
   const [saving, setSaving] = useState(false)
   const [filterBc, setFilterBc] = useState('')
   const clients = useBusinessClients()
-  const restaurants = useRestaurants()
+  const allRestaurants = useRestaurants()
   const servicios = useServicios()
+
+  // Filtrar restaurantes por cliente seleccionado
+  const restaurants = form.businessClientId
+    ? allRestaurants.filter(r => r.business_client_id == form.businessClientId)
+    : allRestaurants
 
   const load = async () => {
     setLoading(true)
@@ -55,21 +60,14 @@ export default function AlbaranesTab() {
   }
 
   const addLinea = () => setLineas(p => [...p, { servicioId: '', descripcion: '', cantidad: 0, precioUnitario: 0 }])
-
   const updateLinea = (i, f, v) => setLineas(p => {
-    const n = [...p]
-    n[i] = { ...n[i], [f]: v }
-    // Si selecciona servicio, autocompleta descripción y precio
+    const n = [...p]; n[i] = { ...n[i], [f]: v }
     if (f === 'servicioId' && v) {
       const s = servicios.find(x => x.id == v)
-      if (s) {
-        n[i].descripcion = s.nombre
-        n[i].precioUnitario = s.precio_defecto
-      }
+      if (s) { n[i].descripcion = s.nombre; n[i].precioUnitario = s.precio_defecto }
     }
     return n
   })
-
   const removeLinea = (i) => setLineas(p => p.filter((_, idx) => idx !== i))
 
   const calcTotales = () => {
@@ -120,56 +118,38 @@ export default function AlbaranesTab() {
         <button onClick={openCreate} className="btn-primary btn-sm"><Plus size={14} />Nuevo albarán</button>
       </div>
 
+      {/* Cards estilo VisitasTab */}
       {albaranes.length === 0 ? (
         <div className="text-center py-12 text-gray-400 border-2 border-dashed rounded-xl">Sin albaranes todavía</div>
       ) : (
-        <div className="table-container">
-          <table className="table text-sm">
-            <thead>
-              <tr>
-                <th>Nº</th>
-                <th>Fecha</th>
-                <th>Cliente</th>
-                <th>Descripción</th>
-                <th>Total</th>
-                <th className="text-center">Facturado</th>
-                <th className="text-center">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {albaranes.map(a => (
-                <tr key={a.id}>
-                  <td className="font-mono text-xs text-gray-500">{a.numero}</td>
-                  <td className="text-xs">{fmtDate(a.fecha)}</td>
-                  <td className="text-xs text-gray-500">{a.business_client_name || '—'}</td>
-                  <td className="text-xs text-gray-600 max-w-xs truncate">{a.descripcion || '—'}</td>
-                  <td className="font-semibold text-symbio-red">{fmtMoney(a.total)}</td>
-                  <td className="text-center">
+        <div className="space-y-3">
+          {albaranes.map(a => (
+            <div key={a.id} className="card border border-gray-100">
+              <div className="flex items-start justify-between">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
+                    <span className="font-mono text-xs text-gray-400">{a.numero}</span>
                     {a.facturado
-                      ? <CheckCircle size={14} className="text-green-600 mx-auto" />
-                      : <XCircle size={14} className="text-gray-300 mx-auto" />}
-                  </td>
-                  <td>
-                    <div className="flex gap-1 justify-center items-center">
-                      <button onClick={() => printPdf(a.id)} className="text-gray-400 hover:text-blue-500" title="Imprimir PDF">
-                        <FileText size={13} />
-                      </button>
-                      <button onClick={() => openEdit(a.id)} className="text-gray-400 hover:text-symbio-red" title="Editar">
-                        <Edit2 size={13} />
-                      </button>
-                      {!a.facturado ? (
-                        <button onClick={() => del(a.id)} className="text-gray-400 hover:text-red-500" title="Eliminar">
-                          <Trash2 size={13} />
-                        </button>
-                      ) : (
-                        <span className="text-xs text-gray-300 italic ml-1">Fac.</span>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      ? <span className="badge badge-green">Facturado</span>
+                      : <span className="badge badge-yellow">Pendiente</span>}
+                  </div>
+                  <p className="font-semibold text-sm">{fmtDate(a.fecha)}</p>
+                  <p className="text-xs text-gray-500">{a.business_client_name || '—'}{a.restaurant_name ? ` · ${a.restaurant_name}` : ''}</p>
+                  {a.descripcion && <p className="text-xs text-gray-600 mt-1 line-clamp-2">{a.descripcion}</p>}
+                  <p className="font-bold text-symbio-red mt-1">{fmtMoney(a.total)}</p>
+                </div>
+                <div className="flex gap-1 flex-shrink-0 ml-2">
+                  <button onClick={() => printPdf(a.id)} className="text-gray-400 hover:text-blue-500" title="PDF"><FileText size={13} /></button>
+                  <button onClick={() => openEdit(a.id)} className="text-gray-400 hover:text-symbio-red" title="Editar"><Edit2 size={13} /></button>
+                  {!a.facturado ? (
+                    <button onClick={() => del(a.id)} className="text-gray-400 hover:text-red-500" title="Eliminar"><Trash2 size={13} /></button>
+                  ) : (
+                    <span className="text-xs text-gray-300 italic">Facturado</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
@@ -185,11 +165,10 @@ export default function AlbaranesTab() {
             </div>
 
             <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
-              {/* Datos básicos */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="label">Cliente</label>
-                  <select value={form.businessClientId || ''} onChange={e => setForm(p => ({ ...p, businessClientId: e.target.value }))} className="input-field">
+                  <select value={form.businessClientId || ''} onChange={e => setForm(p => ({ ...p, businessClientId: e.target.value, restaurantId: '' }))} className="input-field">
                     <option value="">— Sin cliente —</option>
                     {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
@@ -211,7 +190,7 @@ export default function AlbaranesTab() {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="label">Descripción general</label>
-                  <textarea value={form.descripcion || ''} onChange={e => setForm(p => ({ ...p, descripcion: e.target.value }))} rows={2} className="input-field resize-none" placeholder="Descripción del albarán..." />
+                  <textarea value={form.descripcion || ''} onChange={e => setForm(p => ({ ...p, descripcion: e.target.value }))} rows={2} className="input-field resize-y" placeholder="Descripción del albarán..." />
                 </div>
               </div>
 
@@ -221,74 +200,43 @@ export default function AlbaranesTab() {
                   <p className="font-semibold text-sm">Líneas</p>
                   <button onClick={addLinea} className="btn-outline btn-sm text-xs"><Plus size={12} />Añadir línea</button>
                 </div>
-
                 {lineas.length === 0 && (
-                  <div className="text-center py-6 text-gray-400 border-2 border-dashed rounded-xl text-sm">
-                    Sin líneas — pulsa "+ Añadir línea"
-                  </div>
+                  <div className="text-center py-6 text-gray-400 border-2 border-dashed rounded-xl text-sm">Sin líneas — pulsa "+ Añadir línea"</div>
                 )}
-
                 {lineas.length > 0 && (
                   <div className="space-y-2">
                     {lineas.map((l, i) => {
                       const sub = parseFloat(l.cantidad || 0) * parseFloat(l.precioUnitario || 0)
                       return (
                         <div key={i} className="bg-gray-50 rounded-xl p-3 space-y-2">
-                          {/* Selector de servicio */}
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <div>
                               <label className="label text-xs">Servicio</label>
-                              <select
-                                value={l.servicioId || ''}
-                                onChange={e => updateLinea(i, 'servicioId', e.target.value)}
-                                className="input-field text-xs py-1"
-                              >
+                              <select value={l.servicioId || ''} onChange={e => updateLinea(i, 'servicioId', e.target.value)} className="input-field text-xs py-1">
                                 <option value="">— Seleccionar servicio —</option>
                                 {servicios.map(s => <option key={s.id} value={s.id}>{s.nombre} ({s.precio_defecto} €/{s.unidad})</option>)}
                               </select>
                             </div>
                             <div>
                               <label className="label text-xs">Descripción</label>
-                              <input
-                                value={l.descripcion || ''}
-                                onChange={e => updateLinea(i, 'descripcion', e.target.value)}
-                                className="input-field text-xs py-1"
-                                placeholder="Descripción de la línea..."
-                              />
+                              <input value={l.descripcion || ''} onChange={e => updateLinea(i, 'descripcion', e.target.value)} className="input-field text-xs py-1" placeholder="Descripción..." />
                             </div>
                           </div>
-                          {/* Cantidades */}
                           <div className="grid grid-cols-3 gap-2 items-end">
                             <div>
                               <label className="label text-xs">Cantidad</label>
-                              <input
-                                type="number"
-                                step="0.5"
-                                min="0"
-                                value={l.cantidad ?? 0}
-                                onChange={e => updateLinea(i, 'cantidad', e.target.value)}
-                                className="input-field text-xs py-1"
-                              />
+                              <input type="number" step="0.5" min="0" value={l.cantidad ?? 0} onChange={e => updateLinea(i, 'cantidad', e.target.value)} className="input-field text-xs py-1" />
                             </div>
                             <div>
                               <label className="label text-xs">Precio/ud (€)</label>
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                value={l.precioUnitario ?? 0}
-                                onChange={e => updateLinea(i, 'precioUnitario', e.target.value)}
-                                className="input-field text-xs py-1"
-                              />
+                              <input type="number" step="0.01" min="0" value={l.precioUnitario ?? 0} onChange={e => updateLinea(i, 'precioUnitario', e.target.value)} className="input-field text-xs py-1" />
                             </div>
                             <div className="flex items-center justify-between">
                               <div className="bg-white rounded-lg px-3 py-1 text-center border border-gray-200">
                                 <p className="text-xs text-gray-400">Subtotal</p>
                                 <p className="font-semibold text-sm text-symbio-red">{sub.toFixed(2)} €</p>
                               </div>
-                              <button onClick={() => removeLinea(i)} className="text-red-400 hover:text-red-600 ml-2">
-                                <Trash2 size={14} />
-                              </button>
+                              <button onClick={() => removeLinea(i)} className="text-red-400 hover:text-red-600 ml-2"><Trash2 size={14} /></button>
                             </div>
                           </div>
                         </div>
@@ -296,14 +244,9 @@ export default function AlbaranesTab() {
                     })}
                   </div>
                 )}
-
-                {/* Totales */}
                 <div className="mt-3 bg-symbio-beige rounded-xl p-3 grid grid-cols-3 gap-3 text-center text-sm">
                   <div><p className="text-xs text-gray-500">Subtotal</p><p className="font-bold">{totales.subtotal.toFixed(2)} €</p></div>
-                  <div>
-                    <p className="text-xs text-gray-500">IVA ({form.ivaPorcentaje || 0}%)</p>
-                    <p className="font-bold">{totales.ivaImporte.toFixed(2)} €</p>
-                  </div>
+                  <div><p className="text-xs text-gray-500">IVA ({form.ivaPorcentaje || 0}%)</p><p className="font-bold">{totales.ivaImporte.toFixed(2)} €</p></div>
                   <div><p className="text-xs text-gray-500">TOTAL</p><p className="font-bold text-symbio-red text-lg">{totales.total.toFixed(2)} €</p></div>
                 </div>
               </div>

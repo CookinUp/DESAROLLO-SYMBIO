@@ -1,7 +1,9 @@
 <?php
 function getBody(): array { $raw=file_get_contents('php://input');if(!$raw)return $_POST?:[];$data=json_decode($raw,true);return is_array($data)?$data:[]; }
 function getParam(string $key, mixed $default=null): mixed { return $_GET[$key]??$default; }
-function sanitize(?string $value): ?string { if($value===null)return null;$v=trim($value);return $v===''?null:htmlspecialchars($v,ENT_QUOTES,'UTF-8'); }
+function sanitize(?string $value): ?string { if($value===null)return null;$v=trim($value);return $v===''?null:$v; }
+function desanitize(?string $value): ?string { if($value===null)return null;return html_entity_decode($value,ENT_QUOTES|ENT_HTML5,'UTF-8'); }
+function desanitizeRow(array $row): array { foreach($row as $k=>$v){if(is_string($v))$row[$k]=desanitize($v);}return $row; }
 function isValidEmail(string $email): bool { return filter_var($email,FILTER_VALIDATE_EMAIL)!==false; }
 function isValidPassword(string $password): bool { return strlen($password)>=8&&preg_match('/[A-Z]/',$password)&&preg_match('/[a-z]/',$password)&&preg_match('/[0-9]/',$password); }
 function generateToken(int $bytes=32): string { return bin2hex(random_bytes($bytes)); }

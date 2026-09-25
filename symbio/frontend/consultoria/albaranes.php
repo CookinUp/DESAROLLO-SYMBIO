@@ -24,6 +24,7 @@ if($method==='GET'){
     if($bcId){$where.=' AND a.business_client_id=?';$params[]=$bcId;}
     if($facturado!==''){$where.=' AND a.facturado=?';$params[]=(int)$facturado;}
     $albaranes=Database::all("SELECT a.*,bc.name as business_client_name,r.name as restaurant_name FROM consultoria_albaranes a LEFT JOIN business_clients bc ON a.business_client_id=bc.id LEFT JOIN restaurants r ON a.restaurant_id=r.id $where ORDER BY a.fecha DESC",$params);
+    $albaranes=array_map('desanitizeRow',$albaranes);
     Response::success(['albaranes'=>$albaranes]);
 }
 if($method==='POST'){
@@ -45,8 +46,8 @@ if($method==='POST'){
 if($method==='PUT'){
     $id=(int)($_GET['id']??0);if(!$id)Response::error('ID requerido',400);
     $body=getBody();
-    $a=Database::get('SELECT * FROM consultoria_albaranes WHERE id=? AND client_id=? AND is_active=1 AND facturado=0',[$id,$clientId]);
-    if(!$a)Response::notFound('Albarán no encontrado o ya facturado');
+    $a=Database::get('SELECT * FROM consultoria_albaranes WHERE id=? AND client_id=? AND is_active=1 ',[$id,$clientId]);
+    if(!$a)Response::notFound('Albarán no encontrado');
     $sub=(float)($body['subtotal']??$a['subtotal']);$ivaPct=(float)($body['ivaPorcentaje']??$a['iva_porcentaje']);$iva=$sub*$ivaPct/100;
     Database::run("UPDATE consultoria_albaranes SET business_client_id=?,restaurant_id=?,fecha=?,descripcion=?,subtotal=?,iva_porcentaje=?,iva_importe=?,total=?,notas=?,updated_at=NOW() WHERE id=?",
         [$body['businessClientId']??$a['business_client_id'],$body['restaurantId']??$a['restaurant_id'],$body['fecha']??$a['fecha'],sanitize($body['descripcion']??$a['descripcion']??''),$sub,$ivaPct,$iva,$sub+$iva,sanitize($body['notas']??$a['notas']??''),$id]);
@@ -62,8 +63,8 @@ if($method==='PUT'){
 }
 if($method==='DELETE'){
     $id=(int)($_GET['id']??0);if(!$id)Response::error('ID requerido',400);
-    $a=Database::get('SELECT * FROM consultoria_albaranes WHERE id=? AND client_id=? AND is_active=1 AND facturado=0',[$id,$clientId]);
-    if(!$a)Response::notFound('Albarán no encontrado o ya facturado');
+    $a=Database::get('SELECT * FROM consultoria_albaranes WHERE id=? AND client_id=? AND is_active=1 ',[$id,$clientId]);
+    if(!$a)Response::notFound('Albarán no encontrado');
     Database::run('UPDATE consultoria_albaranes SET is_active=0,updated_at=NOW() WHERE id=?',[$id]);
     Response::success([],'Albarán eliminado');
 }
