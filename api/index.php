@@ -129,6 +129,7 @@ match(true){
     $resource==='appcc-registros'&&$action==='plantillas'=>require __DIR__.'/appcc-registros/plantillas.php',
     $resource==='appcc-registros'&&$action==='restaurantes-appcc'=>require __DIR__.'/appcc-registros/restaurantes-appcc.php',
     $resource==='appcc-registros'&&$action==='cierre-pdf'=>require __DIR__.'/appcc-registros/cierre-pdf.php',
+    $resource==='appcc-registros'&&$action==='formacion-pdf'=>(function()use($segments){$_GET['id']=$segments[2]??0;require __DIR__.'/appcc-registros/formacion-pdf.php';})(),
     $resource==='appcc-registros'&&$action==='seed-registros'=>require __DIR__.'/appcc-registros/seed-registros.php',
     $resource==='appcc-registros'&&$action==='fix-abatidor'=>require __DIR__.'/appcc-registros/fix-abatidor.php',
     $resource==='appcc-registros'&&$action==='diag-campos'=>require __DIR__.'/appcc-registros/diag-campos.php',

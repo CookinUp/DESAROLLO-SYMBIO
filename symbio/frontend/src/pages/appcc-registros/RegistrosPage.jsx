@@ -267,7 +267,13 @@ export default function RegistrosPage() {
                       </button>
                     )}
                     {!r.validado && (isAdmin || isChef) && (
-                      <button type="button" onClick={() => validar(r.id)} className="btn-secondary btn-sm flex-shrink-0 text-xs">✓ Validar</button>
+                      <button type="button" onClick={() => validar(r.id)} className="btn-secondary btn-sm flex-shrink-0 text-xs">&#10003; Validar</button>
+                    )}
+                    {r.equipo_tipo === 'personal' && (
+                      <button type="button" onClick={() => {
+                        const token = encodeURIComponent(localStorage.getItem('accessToken') || '')
+                        window.open(`/api/appcc-registros/formacion-pdf/${r.id}?token=${token}`, '_blank')
+                      }} className="btn-secondary btn-sm flex-shrink-0 text-xs">&#128196; Acta PDF</button>
                     )}
                   </div>
                 </div>
@@ -1151,9 +1157,15 @@ export default function RegistrosPage() {
               {equipos.find(e => e.id == form.equipoId)?.tipo === 'personal' && (
                 <div className="space-y-3 p-3 bg-pink-50 rounded-lg border border-pink-200">
                   <p className="text-xs font-semibold text-pink-800 uppercase tracking-wide">👤 Formación de Personal — CE 852/2004 Art.4</p>
-                  <div>
-                    <label className="label text-xs">Nombre del formador</label>
-                    <input type="text" placeholder="Nombre y apellidos" value={form.superficieZona||''} onChange={e=>setForm(f=>({...f,superficieZona:e.target.value}))} className="input-field text-sm" />
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="label text-xs">Nombre del formador *</label>
+                      <input type="text" placeholder="Nombre y apellidos" value={form.superficieZona||''} onChange={e=>setForm(f=>({...f,superficieZona:e.target.value}))} className="input-field text-sm" />
+                    </div>
+                    <div>
+                      <label className="label text-xs">Empresa del formador</label>
+                      <input type="text" placeholder="Empresa u organismo formador" value={form.puntoMedicion||''} onChange={e=>setForm(f=>({...f,puntoMedicion:e.target.value}))} className="input-field text-sm" />
+                    </div>
                   </div>
                   <div>
                     <label className="label text-xs">Lugar de formación</label>
