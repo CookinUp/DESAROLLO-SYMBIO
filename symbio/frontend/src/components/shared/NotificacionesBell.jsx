@@ -120,7 +120,7 @@ export default function NotificacionesBell({ restaurantId }) {
 
       {/* Panel de alertas */}
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-2xl shadow-symbio-lg border border-gray-100 z-50 overflow-hidden">
+        <div className="fixed top-16 left-4 right-4 sm:left-auto sm:right-auto sm:absolute sm:top-full sm:mt-2 sm:w-80 w-auto max-w-sm bg-white rounded-2xl shadow-symbio-lg border border-gray-100 z-[9999] overflow-hidden">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b bg-symbio-beige">
             <div className="flex items-center gap-2">
