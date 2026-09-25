@@ -36,6 +36,18 @@ function xe($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 function fDate($d){return $d?date('d/m/Y',strtotime($d)):'-';}
 function fTime($t){return $t?substr($t,0,5):'-';}
 
+function getNombreItem($r, $tipo=''){
+    if(!empty($r['nombre_item'])) return $r['nombre_item'];
+    if(!empty($r['superficie_zona'])) return $r['superficie_zona'];
+    if(!empty($r['punto_medicion'])) return $r['punto_medicion'];
+    $ce=$r['codigo_equipo']??'';
+    if(!empty($ce)){
+        if(is_numeric(str_replace([',','.',' ','kg','l','lt','g','ml'],'',$ce))) return '-';
+        return $ce;
+    }
+    return '-';
+}
+
 function incidenciaCell($r){
     if($r['estado']==='no_aplica') return "<td colspan='2' style='color:#888;text-align:center'>N/A</td>";
     if($r['estado']==='correcto') return "<td style='color:#27ae60;font-weight:700'>✅ No</td><td style='color:#888'>—</td>";
@@ -77,11 +89,11 @@ function tablaEspecifica($tipo,$regs){
     switch($tipo){
 
         case 'anisakis':
-            $html.="<table><thead><tr><th>Fecha</th><th>Hora</th><th>Especie / Producto</th><th>Proveedor</th><th>Nº Lote</th><th>Método tratamiento</th><th>Temp. (°C)</th><th>Tiempo</th><th>¿Parásitos visibles?</th><th>Incidencia</th><th>Acción correctora</th><th>Firmado / Validado</th></tr></thead><tbody>";
+            $html.="<table><thead><tr><th>Fecha</th><th>Hora</th><th>Especie / Producto</th><th>Proveedor</th><th>Nº Lote / Albarán</th><th>¿Consumo crudo?</th><th>Método tratamiento</th><th>Temp. (°C)</th><th>Tiempo</th><th>¿Parásitos visibles?</th><th>Incidencia</th><th>Acción correctora</th><th>Firmado / Validado</th></tr></thead><tbody>";
             foreach($regs as $r){
                 $cls=$r['estado']==='incidencia'?'incidencia':'';
-                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".fTime($r['hora'])."</td><td>".xe(getNombreItem($r))."</td><td>".xe($r['producto_limpieza']??'-')."</td><td>".xe($r['verificado_por']??'-')."</td><td>".xe($r['metodo_limpieza']??'-')."</td><td>".($r['temperatura']!==null?$r['temperatura'].'°C':'-')."</td><td>".($r['valor_numerico']!==null?$r['valor_numerico'].' h':'-')."</td><td>".($r['estado']==='correcto'?"<span style='color:#27ae60;font-weight:700'>✅ No</span>":($r['estado']==='incidencia'?"<span style='color:#c0392b;font-weight:700'>❌ Sí</span>":"—"))."</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
-                if($r['observaciones']) $html.="<tr class='obs'><td colspan='11'><em>Obs:</em> ".xe(substr($r['observaciones'],0,120))."</td></tr>";
+                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".fTime($r['hora'])."</td><td>".xe(getNombreItem($r))."</td><td>".xe($r['producto_limpieza']??'-')."</td><td>".xe($r['punto_medicion']??$r['verificado_por']??'-')."</td><td>".xe($r['superficie_zona']??'-'")."</td><td>".xe($r['metodo_limpieza']??'-')."</td><td>".($r['temperatura']!==null?$r['temperatura'].'°C':'-')."</td><td>".($r['valor_numerico']!==null?$r['valor_numerico'].' h':'-')."</td><td>".($r['estado']==='correcto'?"<span style='color:#27ae60;font-weight:700'>✅ No</span>":($r['estado']==='incidencia'?"<span style='color:#c0392b;font-weight:700'>❌ Sí</span>":"—"))."</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
+                if($r['observaciones']) $html.="<tr class='obs'><td colspan="12"><em>Obs:</em> ".xe(substr($r['observaciones'],0,120))."</td></tr>";
             }
             $html.="</tbody></table>";
             break;

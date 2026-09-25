@@ -537,7 +537,7 @@ export default function RegistrosPage() {
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="label text-xs">Especie de pescado *</label>
-                      <input type="text" placeholder="Ej: Boquerones, Sardinas, Salmón..." value={form.codigoEquipo||''} onChange={e=>setForm(f=>({...f,codigoEquipo:e.target.value}))} className="input-field text-sm" />
+                      <input type="text" placeholder="Ej: Boquerones, Sardinas, Salmón..." value={form.nombreItem||''} onChange={e=>setForm(f=>({...f,nombreItem:e.target.value}))} className="input-field text-sm" />
                     </div>
                     <div>
                       <label className="label text-xs">Proveedor</label>
