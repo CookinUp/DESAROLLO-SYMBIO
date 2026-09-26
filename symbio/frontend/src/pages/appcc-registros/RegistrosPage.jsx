@@ -1163,8 +1163,16 @@ export default function RegistrosPage() {
                       <input type="text" placeholder="Nombre y apellidos" value={form.superficieZona||''} onChange={e=>setForm(f=>({...f,superficieZona:e.target.value}))} className="input-field text-sm" />
                     </div>
                     <div>
-                      <label className="label text-xs">Empresa del formador</label>
+                      <label className="label text-xs">Empresa / Organismo formador</label>
                       <input type="text" placeholder="Empresa u organismo formador" value={form.puntoMedicion||''} onChange={e=>setForm(f=>({...f,puntoMedicion:e.target.value}))} className="input-field text-sm" />
+                    </div>
+                    <div>
+                      <label className="label text-xs">CIF / NIF empresa formadora</label>
+                      <input type="text" placeholder="B12345678" value={form.formadorCif||''} onChange={e=>setForm(f=>({...f,formadorCif:e.target.value}))} className="input-field text-sm" />
+                    </div>
+                    <div>
+                      <label className="label text-xs">Dirección empresa formadora</label>
+                      <input type="text" placeholder="Calle, ciudad..." value={form.formadorDireccion||''} onChange={e=>setForm(f=>({...f,formadorDireccion:e.target.value}))} className="input-field text-sm" />
                     </div>
                   </div>
                   <div>

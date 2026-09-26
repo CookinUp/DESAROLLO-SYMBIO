@@ -1,4 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import OnboardingWizard from './components/shared/OnboardingWizard'
+import api from './utils/api'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import useAuthStore from './hooks/useAuthStore'
 import APPCCRegistrosPage from './pages/appcc-registros/APPCCRegistrosPage'
@@ -47,9 +49,25 @@ function PrivateRoute({ children, roles }) {
 
 export default function App() {
   const { init } = useAuthStore()
+  const [showOnboarding, setShowOnboarding] = useState(false)
+  const [onboardingChecked, setOnboardingChecked] = useState(false)
+
   useEffect(() => { init() }, [])
+
+  // Verificar si el nuevo admin necesita onboarding
+  const { user, isAuthenticated } = useAuthStore()
+  useEffect(() => {
+    if (!isAuthenticated || !user || user.role === 'superadmin' || onboardingChecked) return
+    setOnboardingChecked(true)
+    api.get('/onboarding/status')
+      .then(r => { if (r.data.show || r.data.show_onboarding) setShowOnboarding(true) })
+      .catch(() => {})
+  }, [isAuthenticated, user, onboardingChecked])
+
   return (
-    <Routes>
+    <>
+      {showOnboarding && <OnboardingWizard onComplete={() => setShowOnboarding(false)} />}
+      <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
@@ -92,5 +110,7 @@ export default function App() {
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
+    </>
   )
 }
+    

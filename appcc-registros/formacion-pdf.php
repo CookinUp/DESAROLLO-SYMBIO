@@ -48,6 +48,8 @@ $fechaHoy=date('d/m/Y');
 $fechaFormacion=fDate($r['fecha']);
 $formador=xe($r['superficie_zona']??'-');
 $empresaFormador=xe($r['punto_medicion']??$adminCompany);
+$formadorCif=xe($r['formador_cif']??'');
+$formadorDireccion=xe($r['formador_direccion']??'');
 $lugar=xe($r['metodo_limpieza']??'-');
 $contenido=xe($r['verificado_por']??'-');
 $firmante=xe($r['firmado_por_nombre_real']??'-');
@@ -73,7 +75,7 @@ foreach($asistentes as $i=>$a){
         <td style='padding:6px 10px;border-bottom:1px solid #f0f0f0;font-size:11px;font-weight:600;'>".xe($a['nombre']??'-')."</td>
         <td style='padding:6px 10px;border-bottom:1px solid #f0f0f0;font-size:11px;font-family:monospace;'>".xe($a['dni']??'-')."</td>
         <td style='padding:6px 10px;border-bottom:1px solid #f0f0f0;font-size:11px;$aptoColor'>$aptoLabel</td>
-        <td style='padding:6px 10px;border-bottom:1px solid #f0f0f0;min-width:120px;'>&nbsp;</td>
+        <td style='padding:6px 10px;border-bottom:1px solid #f0f0f0;min-width:160px;font-size:9px;color:#555;'>Verificado por administrador:<br><strong><?=$firmante?></strong></td>
     </tr>";
 }
 if(!$rowsAsistentes){
@@ -174,8 +176,10 @@ th{background:#1a1a1a;color:#fff;padding:7px 10px;text-align:left;font-size:10px
     <h3>Formador</h3>
     <p class="val" style="font-size:14px;margin-bottom:4px;"><?=$formador?></p>
     <p style="margin-top:6px;">Empresa: <span class="val"><?=$empresaFormador?></span></p>
-    <?php if($bcNif): ?><p>NIF/CIF: <span class="val"><?=xe($bcNif)?></span></p><?php endif; ?>
-    <?php if($bcAddress): ?><p><?=xe($bcAddress)?></p><?php endif; ?>
+    <?php if($formadorCif): ?><p>NIF/CIF: <span class="val"><?=$formadorCif?></span></p><?php endif; ?>
+    <?php if($formadorDireccion): ?><p><?=$formadorDireccion?></p><?php endif; ?>
+    <?php if(!$formadorCif&&$bcNif): ?><p>NIF/CIF: <span class="val"><?=xe($bcNif)?></span></p><?php endif; ?>
+    <?php if(!$formadorDireccion&&$bcAddress): ?><p><?=xe($bcAddress)?></p><?php endif; ?>
   </div>
 </div>
 
@@ -195,7 +199,7 @@ th{background:#1a1a1a;color:#fff;padding:7px 10px;text-align:left;font-size:10px
         <th>Nombre y apellidos</th>
         <th style="width:120px">DNI / NIE</th>
         <th style="width:100px">Evaluaci&oacute;n</th>
-        <th style="width:120px">Firma del asistente</th>
+        <th style="width:160px">Verificado por administrador</th>
       </tr>
     </thead>
     <tbody>

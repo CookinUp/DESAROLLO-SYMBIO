@@ -41,11 +41,20 @@ if($method==='PUT'){
 }
 
 if($method==='DELETE'){
+    // hard=1 elimina definitivamente de la BD
+    $hard=(int)($_GET['hard']??0);
     Auth::blockIfReadOnly();
     if($id===$me['id'])Response::error('No puedes eliminarte a ti mismo',403);
     if($target['role']==='admin')Response::error('No puedes eliminar al administrador principal',403);
-    Database::run('UPDATE users SET is_active=0,updated_at=NOW() WHERE id=?',[$id]);
-    logActivity($me['id'],$clientId,'delete_user','user',$id);
+    if($hard){
+        // Eliminación definitiva de la BD
+        Database::run('DELETE FROM users WHERE id=? AND client_id=?',[$id,$clientId]);
+        logActivity($me['id'],$clientId,'hard_delete_user','user',$id);
+    } else {
+        // Soft delete (desactivar)
+        Database::run('UPDATE users SET is_active=0,updated_at=NOW() WHERE id=?',[$id]);
+        logActivity($me['id'],$clientId,'delete_user','user',$id);
+    }
     Response::success([],'Usuario desactivado correctamente');
 }
 Response::error('Metodo no permitido',405);

@@ -85,10 +85,20 @@ export default function UsersPage() {
   }
 
   const deleteUser = async (u) => {
-    if (!confirm(`¿Desactivar al usuario ${u.first_name} ${u.last_name}?`)) return
+    const opciones = `¿Qué quieres hacer con ${u.first_name} ${u.last_name}?\n\nOK = Desactivar (puede reactivarse)\nCancelar = No hacer nada`
+    if (!confirm(opciones)) return
     try {
       await api.delete(`/users/${u.id}`)
       toast.success('Usuario desactivado')
+      loadUsers()
+    } catch (e) { toast.error(e.response?.data?.error || 'Error') }
+  }
+
+  const hardDeleteUser = async (u) => {
+    if (!confirm(`⚠️ ELIMINAR DEFINITIVAMENTE\n\n¿Eliminar a ${u.first_name} ${u.last_name} (${u.email}) de la base de datos?\n\nEsta acción NO se puede deshacer.`)) return
+    try {
+      await api.delete(`/users/${u.id}?hard=1`)
+      toast.success('Usuario eliminado definitivamente')
       loadUsers()
     } catch (e) { toast.error(e.response?.data?.error || 'Error eliminando usuario') }
   }
@@ -157,7 +167,8 @@ export default function UsersPage() {
                         {u.role !== 'admin' && (
                           <>
                             <button onClick={() => openEdit(u)} className="p-1.5 text-gray-400 hover:text-symbio-red rounded" title="Editar"><Edit2 size={13} /></button>
-                            <button onClick={() => deleteUser(u)} className="p-1.5 text-gray-400 hover:text-red-500 rounded" title="Desactivar"><Trash2 size={13} /></button>
+                            <button onClick={() => deleteUser(u)} className="p-1.5 text-gray-400 hover:text-orange-500 rounded" title="Desactivar usuario"><Trash2 size={13} /></button>
+                            <button onClick={() => hardDeleteUser(u)} className="p-1.5 text-gray-400 hover:text-red-700 rounded" title="Eliminar definitivamente"><Trash2 size={13} color="#dc2626" /></button>
                           </>
                         )}
                       </div>
