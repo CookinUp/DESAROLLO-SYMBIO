@@ -120,14 +120,45 @@ export default function SuperAdminBilling() {
     finally { setSaving(false) }
   }
 
-  const updateFacEstado = async (id, estado) => {
-    await api.put(`/superadmin/symbio-facturas/${id}`, { estado, fechaPago: estado==='pagada'?new Date().toISOString().split('T')[0]:null })
+  const updateFacEstado = async (id, estado, fechaPago) => {
+    await api.put(`/superadmin/symbio-facturas/${id}`, { estado, fechaPago: fechaPago || (estado==='pagada'?new Date().toISOString().split('T')[0]:null) })
     toast.success('Factura actualizada'); loadFacturas()
   }
 
-  const delFac = async (id) => {
-    if (!confirm('¿Eliminar factura?')) return
-    await api.delete(`/superadmin/symbio-facturas/${id}`); toast.success('Eliminada'); loadFacturas()
+  const anularFac = async (f) => {
+    const msg = `⚠️ ANULAR FACTURA\n\nFactura: ${f.numero}\nImporte: ${fmtMoney(f.total)}\n\nSe marcará como ANULADA. ¿Continuar?`
+    if (!confirm(msg)) return
+    try {
+      await api.put(`/superadmin/symbio-facturas/${f.id}`, { accion: 'anular' })
+      toast.success(`Factura ${f.numero} anulada`)
+      loadFacturas()
+    } catch { toast.error('Error al anular') }
+  }
+
+  const [modalCierre, setModalCierre] = useState(false)
+  const [fechaCierre, setFechaCierre] = useState('')
+  const [cerrando, setCerrando] = useState(false)
+
+  const cerrarPeriodo = async () => {
+    if (!fechaCierre) { toast.error('Selecciona una fecha'); return }
+    if (!confirm(`¿Cerrar todas las facturas pagadas hasta el ${fechaCierre}?`)) return
+    setCerrando(true)
+    try {
+      await api.put('/superadmin/symbio-facturas/cerrar-periodo', { fechaHasta: fechaCierre })
+      toast.success('Período cerrado correctamente')
+      setModalCierre(false); loadFacturas()
+    } catch { toast.error('Error al cerrar período') }
+    finally { setCerrando(false) }
+  }
+
+  const delFac = async (f) => {
+    if (!['borrador','anulada',''].includes((f.estado||'').trim())) {
+      toast.error('Solo se pueden eliminar facturas en borrador o anuladas. Usa "Anular" para facturas emitidas.')
+      return
+    }
+    if (!confirm(`¿Eliminar la factura ${f.numero}?`)) return
+    try { await api.delete(`/superadmin/symbio-facturas/${f.id}`); toast.success('Eliminada'); loadFacturas() }
+    catch (err) { toast.error(err.response?.data?.error || 'Error eliminando') }
   }
 
   // ── Líneas detalle ──
@@ -212,7 +243,10 @@ export default function SuperAdminBilling() {
           {/* FACTURAS */}
           {tab==='facturas' && (
             <div className="space-y-3">
-              <div className="flex justify-end"><button onClick={openCreateFac} className="btn-primary btn-sm"><Plus size={14}/>Nueva factura</button></div>
+              <div className="flex justify-end gap-2">
+                <button onClick={() => { setFechaCierre(new Date().toISOString().split('T')[0]); setModalCierre(true) }} className="btn-secondary btn-sm">🔒 Cerrar período</button>
+                <button onClick={openCreateFac} className="btn-primary btn-sm"><Plus size={14}/>Nueva factura</button>
+              </div>
               {facturas.length===0 ? <div className="text-center py-10 text-gray-400 border-2 border-dashed rounded-xl">Sin facturas</div> : (
                 <div className="table-container">
                   <table className="table text-sm">
@@ -229,8 +263,7 @@ export default function SuperAdminBilling() {
                           <td>
                             <div className="flex gap-1 items-center">
                               <button onClick={()=>window.open(`/api/superadmin/symbio-facturas/${f.id}/pdf?token=${localStorage.getItem('accessToken')}`, '_blank')} className="text-gray-400 hover:text-symbio-red" title="PDF"><Printer size={13}/></button>
-                              {f.estado==='pendiente' && <button onClick={()=>updateFacEstado(f.id,'pagada')} className="btn-outline btn-sm text-xs flex items-center gap-1"><CheckCircle size={11}/>Pagada</button>}
-                              <button onClick={()=>delFac(f.id)} className="text-gray-400 hover:text-red-500" title="Eliminar"><Trash2 size={13}/></button>
+                              
                             </div>
                           </td>
                         </tr>
@@ -312,6 +345,34 @@ export default function SuperAdminBilling() {
             <div className="flex gap-3 p-5 border-t">
               <button onClick={()=>setModal(null)} className="btn-secondary flex-1">Cancelar</button>
               <button onClick={isPresModal?savePres:saveFac} disabled={saving} className="btn-primary flex-1">{saving?<div className="spinner w-5 h-5"/>:'Guardar'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal cierre de período */}
+      {modalCierre && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm shadow-symbio-lg">
+            <div className="flex items-center justify-between p-5 border-b">
+              <h2 className="font-bold">🔒 Cerrar período contable</h2>
+              <button onClick={() => setModalCierre(false)} className="text-gray-400 hover:text-red-500">✕</button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800">
+                ⚠️ Marcará como <strong>cerradas</strong> todas las facturas <strong>pagadas</strong> hasta la fecha seleccionada. Irreversible.
+              </div>
+              <div>
+                <label className="label text-xs">Cerrar facturas pagadas hasta:</label>
+                <input type="date" value={fechaCierre} onChange={e => setFechaCierre(e.target.value)} className="input-field text-sm" />
+              </div>
+              <p className="text-xs text-gray-500">Útil para cierres trimestrales (IVA modelo 303) y anuales.</p>
+            </div>
+            <div className="flex gap-3 p-5 border-t">
+              <button onClick={() => setModalCierre(false)} className="btn-secondary flex-1">Cancelar</button>
+              <button onClick={cerrarPeriodo} disabled={cerrando} className="btn-primary flex-1">
+                {cerrando ? <div className="spinner w-5 h-5" /> : '🔒 Cerrar período'}
+              </button>
             </div>
           </div>
         </div>

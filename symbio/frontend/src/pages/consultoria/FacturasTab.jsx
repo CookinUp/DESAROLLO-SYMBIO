@@ -383,7 +383,6 @@ export default function FacturasTab() {
           </div>
         </div>
       )}
-    </div>
 
       {/* Modal cierre de período */}
       {modalCierre && (
@@ -412,5 +411,6 @@ export default function FacturasTab() {
           </div>
         </div>
       )}
+    </div>
   )
 }

@@ -45,16 +45,32 @@ if($method==='POST'){
     Response::success(['id'=>$newId,'numero'=>$numero],'Factura creada',201);
 }
 if($method==='PUT'){
+    // Cerrar período
+    $uri=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
+    if(strpos($uri,'cerrar-periodo')!==false){
+        $body=getBody();
+        $fechaHasta=$body['fechaHasta']??date('Y-m-d');
+        Database::run("UPDATE symbio_facturas SET estado='cerrada',updated_at=NOW() WHERE estado='pagada' AND fecha<=? AND is_active=1",[$fechaHasta]);
+        Response::success([],'Período cerrado correctamente');
+    }
     $id=(int)($_GET['id']??0);if(!$id)Response::error('ID requerido',400);
     $body=getBody();
     $f=Database::get('SELECT * FROM symbio_facturas WHERE id=? AND is_active=1',[$id]);
     if(!$f)Response::notFound('Factura no encontrada');
+    // Anular factura
+    if(!empty($body['accion'])&&$body['accion']==='anular'){
+        Database::run("UPDATE symbio_facturas SET estado='anulada',updated_at=NOW() WHERE id=?",[$id]);
+        Response::success(['id'=>$id],'Factura anulada');
+    }
     Database::run("UPDATE symbio_facturas SET estado=?,fecha_pago=?,metodo_pago=?,notas=?,updated_at=NOW() WHERE id=?",
         [$body['estado']??$f['estado'],$body['fechaPago']??$f['fecha_pago'],sanitize($body['metodoPago']??$f['metodo_pago']??''),sanitize($body['notas']??$f['notas']??''),$id]);
     Response::success([],'Factura actualizada');
 }
 if($method==='DELETE'){
     $id=(int)($_GET['id']??0);if(!$id)Response::error('ID requerido',400);
+    $f=Database::get('SELECT estado FROM symbio_facturas WHERE id=? AND is_active=1',[$id]);
+    if(!$f)Response::notFound('Factura no encontrada');
+    if(!in_array(trim($f['estado']??''),['borrador','anulada','']))Response::error('Solo se pueden eliminar facturas en borrador o anuladas.',400);
     Database::run('UPDATE symbio_facturas SET is_active=0,updated_at=NOW() WHERE id=?',[$id]);
     Response::success([],'Factura eliminada');
 }
