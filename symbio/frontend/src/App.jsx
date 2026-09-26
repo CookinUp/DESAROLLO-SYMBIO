@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import OnboardingWizard from './components/shared/OnboardingWizard'
+import CookieBanner from './components/shared/CookieBanner'
 import api from './utils/api'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import useAuthStore from './hooks/useAuthStore'
@@ -87,6 +88,7 @@ export default function App() {
   return (
     <>
       {showOnboarding && <OnboardingWizard onComplete={() => setShowOnboarding(false)} />}
+      <CookieBanner />
       <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />

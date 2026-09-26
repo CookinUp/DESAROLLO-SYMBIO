@@ -8,6 +8,9 @@ Options -Indexes
     RewriteRule ^uploads/ - [L]
     RewriteRule ^icons/ - [L]
 
+    # Política de privacidad
+    RewriteRule ^privacidad$ privacidad.php [QSA,L,END]
+
     # Rutas API al router PHP - PRIMERO para evitar redirección 301 de directorio
     RewriteRule ^api(/.*)?$ api/index.php [QSA,L,END]
 
