@@ -64,6 +64,14 @@ if($method==='POST'){
 }
 
 if($method==='PUT'){
+    // Detectar acción cerrar-periodo por URI
+    $uri=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
+    if(strpos($uri,'cerrar-periodo')!==false){
+        $body=getBody();
+        $fechaHasta=$body['fechaHasta']??date('Y-m-d');
+        Database::run("UPDATE consultoria_facturas SET estado='cerrada',updated_at=NOW() WHERE client_id=? AND estado='pagada' AND fecha<=? AND is_active=1",[$clientId,$fechaHasta]);
+        Response::success([],'Período cerrado correctamente');
+    }
     $id=getIdFromUrl();if(!$id)Response::error('ID requerido',400);
     $body=getBody();
     $f=Database::get('SELECT * FROM consultoria_facturas WHERE id=? AND client_id=? AND is_active=1',[$id,$clientId]);

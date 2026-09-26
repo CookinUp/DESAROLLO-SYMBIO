@@ -3,6 +3,7 @@ import { Plus, Edit2, Trash2, Tag, Copy } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 import { fmtMoney } from './useConsultoria'
+import useAuthStore from '../../hooks/useAuthStore'
 
 export default function ServiciosTab() {
   const [servicios, setServicios] = useState([])
@@ -10,6 +11,8 @@ export default function ServiciosTab() {
   const [modal, setModal] = useState(null)
   const [form, setForm] = useState({})
   const [saving, setSaving] = useState(false)
+  const { user } = useAuthStore()
+  const isSuperAdmin = user?.role === 'superadmin'
 
   const load = async () => {
     setLoading(true)
@@ -129,12 +132,7 @@ export default function ServiciosTab() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {globales.map(s => (
               <div key={s.id} className="card border border-symbio-beige-dark bg-symbio-beige/20">
-                <div className="flex items-start justify-between mb-2">
-                  <p className="font-semibold text-sm text-gray-600">{s.nombre}</p>
-                  <button onClick={() => clonar(s)} className="text-gray-400 hover:text-symbio-red flex items-center gap-1 text-xs" title="Copiar a mi catálogo">
-                    <Copy size={13} />
-                  </button>
-                </div>
+                
                 {s.descripcion && <p className="text-xs text-gray-400 mb-2 line-clamp-2">{s.descripcion}</p>}
                 <div className="flex items-center justify-between pt-2 border-t border-symbio-beige-dark">
                   <span className="text-xs text-gray-400">{s.unidad}</span>

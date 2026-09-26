@@ -10,7 +10,8 @@ const ESTADO_COLORS = {
   vencida: 'badge-red',
   cancelada: 'badge-gray',
   anulada: 'badge-gray',
-  borrador: 'badge-gray'
+  borrador: 'badge-gray',
+  cerrada: 'badge-gray'
 }
 
 export default function FacturasTab() {
@@ -22,6 +23,9 @@ export default function FacturasTab() {
   const [selectedAlbaranes, setSelectedAlbaranes] = useState([])
   const [saving, setSaving] = useState(false)
   const [filterBc, setFilterBc] = useState('')
+  const [modalCierre, setModalCierre] = useState(false)
+  const [fechaCierre, setFechaCierre] = useState('')
+  const [cerrando, setCerrando] = useState(false)
   const clients = useBusinessClients()
   const allRestaurants = useRestaurants()
 
@@ -97,6 +101,19 @@ export default function FacturasTab() {
   
     
 
+  const cerrarPeriodo = async () => {
+    if (!fechaCierre) { toast.error('Selecciona una fecha de cierre'); return }
+    if (!confirm(`¿Cerrar todas las facturas pagadas hasta el ${fechaCierre}? Esta acción marcará las facturas como "cerradas" y no podrán modificarse.`)) return
+    setCerrando(true)
+    try {
+      await api.put('/consultoria/facturas/cerrar-periodo', { fechaHasta: fechaCierre })
+      toast.success('Período cerrado correctamente')
+      setModalCierre(false)
+      load()
+    } catch (err) { toast.error(err.response?.data?.error || 'Error al cerrar período') }
+    finally { setCerrando(false) }
+  }
+
   const anularFactura = async (f) => {
     const confirmMsg = `⚠️ ANULACIÓN DE FACTURA\n\n` +
       `Factura: ${f.numero}\n` +
@@ -154,7 +171,12 @@ export default function FacturasTab() {
           <option value="">Todos los clientes</option>
           {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <button onClick={openCreate} className="btn-primary btn-sm"><Plus size={14} />Nueva factura</button>
+        <div className="flex gap-2">
+          <button onClick={() => { setFechaCierre(new Date().toISOString().split('T')[0]); setModalCierre(true) }} className="btn-secondary btn-sm flex items-center gap-1" title="Cerrar período contable">
+            🔒 Cerrar período
+          </button>
+          <button onClick={openCreate} className="btn-primary btn-sm"><Plus size={14} />Nueva factura</button>
+        </div>
       </div>
 
       {facturas.length === 0 ? (
@@ -362,5 +384,33 @@ export default function FacturasTab() {
         </div>
       )}
     </div>
+
+      {/* Modal cierre de período */}
+      {modalCierre && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm shadow-symbio-lg">
+            <div className="flex items-center justify-between p-5 border-b">
+              <h2 className="font-bold">🔒 Cerrar período contable</h2>
+              <button onClick={() => setModalCierre(false)} className="text-gray-400 hover:text-red-500">✕</button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800">
+                ⚠️ Esta acción marcará como <strong>cerradas</strong> todas las facturas <strong>pagadas</strong> hasta la fecha seleccionada. Las facturas cerradas no podrán modificarse ni anularse.
+              </div>
+              <div>
+                <label className="label text-xs">Cerrar facturas pagadas hasta:</label>
+                <input type="date" value={fechaCierre} onChange={e => setFechaCierre(e.target.value)} className="input-field text-sm" />
+              </div>
+              <p className="text-xs text-gray-500">Útil para cierres trimestrales (IVA modelo 303) y anuales.</p>
+            </div>
+            <div className="flex gap-3 p-5 border-t">
+              <button onClick={() => setModalCierre(false)} className="btn-secondary flex-1">Cancelar</button>
+              <button onClick={cerrarPeriodo} disabled={cerrando} className="btn-primary flex-1">
+                {cerrando ? <div className="spinner w-5 h-5" /> : '🔒 Cerrar período'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
   )
 }
