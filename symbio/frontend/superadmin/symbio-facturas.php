@@ -32,8 +32,13 @@ if($method==='POST'){
     $clientId=(int)($body['clientId']??0);if(!$clientId)Response::error('Cliente requerido',400);
     $numero=nextFacNum();
     $sub=(float)($body['subtotal']??0);$ivaPct=(float)($body['ivaPorcentaje']??21);$iva=$sub*$ivaPct/100;
-    Database::run("INSERT INTO symbio_facturas (client_id,license_id,numero,fecha,fecha_vencimiento,descripcion,subtotal,iva_porcentaje,iva_importe,total,estado,notas,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        [$clientId,$body['licenseId']??null,$numero,$body['fecha']??date('Y-m-d'),$body['fechaVencimiento']??null,sanitize($body['concepto']??''),$sub,$ivaPct,$iva,$sub+$iva,$body['estado']??'pendiente',sanitize($body['notas']??''),$user['email']]);
+    $clienteNombre=sanitize($body['clienteNombre']??'');
+    $clienteNif=sanitize($body['clienteNif']??'');
+    $clienteDireccion=sanitize($body['clienteDireccion']??'');
+    $clienteEmail=sanitize($body['clienteEmail']??'');
+    $metodoPago=sanitize($body['metodoPago']??'');
+    Database::run("INSERT INTO symbio_facturas (client_id,license_id,numero,fecha,fecha_vencimiento,descripcion,subtotal,iva_porcentaje,iva_importe,total,estado,notas,cliente_nombre,cliente_nif,cliente_direccion,cliente_email,metodo_pago,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [$clientId,$body['licenseId']??null,$numero,$body['fecha']??date('Y-m-d'),$body['fechaVencimiento']??null,sanitize($body['concepto']??''),$sub,$ivaPct,$iva,$sub+$iva,$body['estado']??'pendiente',sanitize($body['notas']??''),$clienteNombre,$clienteNif,$clienteDireccion,$clienteEmail,$metodoPago,$user['email']]);
     $newId=(int)Database::lastInsertId();
     if(!empty($body['detalle'])&&is_array($body['detalle'])){
         foreach($body['detalle'] as $i=>$d){

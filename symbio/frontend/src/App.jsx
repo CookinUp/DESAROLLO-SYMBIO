@@ -41,9 +41,29 @@ import SuperAdminUsers from './pages/superadmin/SuperAdminUsers'
 
 function PrivateRoute({ children, roles }) {
   const { user, isAuthenticated, isLoading } = useAuthStore()
-  if (isLoading) return <div className="min-h-screen flex items-center justify-center"><div className="spinner w-10 h-10" /></div>
+  const [loadingTimeout, setLoadingTimeout] = useState(false)
+  useEffect(() => {
+    if (isLoading) {
+      const t = setTimeout(() => setLoadingTimeout(true), 6000)
+      return () => clearTimeout(t)
+    }
+  }, [isLoading])
+
+  if (isLoading) return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4">
+      <div className="spinner w-10 h-10" />
+      {loadingTimeout && (
+        <div className="text-center">
+          <p className="text-gray-500 text-sm mb-3">La carga está tardando más de lo esperado...</p>
+          <button onClick={() => window.location.reload()} className="px-4 py-2 bg-symbio-red text-white rounded-lg text-sm font-semibold">
+            Recargar página
+          </button>
+        </div>
+      )}
+    </div>
+  )
   if (!isAuthenticated) return <Navigate to="/login" replace />
-  if (roles && !roles.includes(user?.role)) return <Navigate to="/dashboard" replace />
+  if (roles && !roles.includes(user?.role)) return <Navigate to={user?.role === 'superadmin' ? '/superadmin' : '/dashboard'} replace />
   return children
 }
 
@@ -107,8 +127,8 @@ export default function App() {
         <Route path="profile" element={<ProfilePage />} />
         <Route path="consultoria" element={<ConsultoriaPage />} />
       </Route>
-      <Route path="/" element={<Navigate to="/dashboard" replace />} />
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/" element={<Navigate to={useAuthStore.getState().user?.role === 'superadmin' ? '/superadmin' : '/dashboard'} replace />} />
+      <Route path="*" element={<Navigate to={useAuthStore.getState().user?.role === 'superadmin' ? '/superadmin' : '/dashboard'} replace />} />
     </Routes>
     </>
   )

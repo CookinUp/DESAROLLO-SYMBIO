@@ -7,10 +7,16 @@ const useAuthStore = create((set, get) => ({
   init: async () => {
     const token = localStorage.getItem('accessToken')
     if (!token) { set({ isLoading: false }); return }
+    // Timeout de seguridad: si init tarda más de 5s, forzar isLoading=false y redirigir
+    const safetyTimeout = setTimeout(() => {
+      set({ isLoading: false })
+      if (window.location.pathname !== '/login') window.location.href = '/login'
+    }, 5000)
     try {
       const { data } = await api.get('/auth/me')
       const u = data.user
       if (u.avatar_url && !u.avatarUrl) u.avatarUrl = u.avatar_url
+      clearTimeout(safetyTimeout)
       set({ user: u, isAuthenticated: true, isLoading: false })
     } catch (err) {
       // Si es error de red (offline/SW), no limpiar sesión
@@ -27,11 +33,13 @@ const useAuthStore = create((set, get) => ({
           const { data: me } = await api.get('/auth/me')
           const mu = me.user
           if (mu.avatar_url && !mu.avatarUrl) mu.avatarUrl = mu.avatar_url
+          clearTimeout(safetyTimeout)
           set({ user: mu, isAuthenticated: true, isLoading: false })
           return
         } catch {}
       }
       // Token inválido - limpiar y redirigir al login
+      clearTimeout(safetyTimeout)
       localStorage.clear()
       set({ isLoading: false })
       // Forzar recarga para limpiar caché del SW

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CreditCard, Users, CheckCircle, Clock, AlertCircle, Briefcase, Building2, FileText, TrendingUp, Euro } from 'lucide-react'
+import { CreditCard, Users, CheckCircle, Clock, AlertCircle, Briefcase, Building2, FileText, TrendingUp, Euro, Bell } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import api from '../../utils/api'
 
@@ -8,11 +8,14 @@ export default function SuperAdminDashboard() {
   const [billing, setBilling] = useState(null)
   const [empresa, setEmpresa] = useState(null)
   const [demosExpirando, setDemosExpirando] = useState([])
+  const [notifs, setNotifs] = useState([])
+  const [unreadCount, setUnreadCount] = useState(0)
 
   useEffect(() => {
     api.get('/licenses?limit=1').then(r => setStats(r.data.stats)).catch(() => {})
     api.get('/superadmin/symbio-facturas').then(r => setBilling(r.data.totales)).catch(() => {})
     api.get('/superadmin/empresa').then(r => setEmpresa(r.data.empresa)).catch(() => {})
+    api.get('/superadmin/notifications?limit=10').then(r => { setNotifs(r.data.notifications||[]); setUnreadCount(r.data.total_unread||0) }).catch(() => {})
     // Cargar todas las licencias próximas a expirar (demos y activas)
     Promise.all([
       api.get('/licenses?status=demo&limit=100').catch(() => ({ data: { licenses: [] } })),
@@ -67,6 +70,47 @@ export default function SuperAdminDashboard() {
           </div>
         )}
       </div>
+
+      {/* Panel de notificaciones */}
+      {notifs.length > 0 && (
+        <div className="card border border-blue-100">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-semibold text-sm flex items-center gap-2">
+              <Bell size={15} className="text-symbio-red" />
+              Notificaciones
+              {unreadCount > 0 && <span className="badge badge-red text-xs">{unreadCount} nuevas</span>}
+            </h3>
+            <div className="flex gap-3">
+              {unreadCount > 0 && (
+                <button onClick={() => api.post('/superadmin/notifications', { action: 'mark_read' }).then(() => { setUnreadCount(0); setNotifs(n => n.map(x => ({...x, read: 1}))) })} className="text-xs text-gray-400 hover:text-symbio-red">
+                  Marcar leídas
+                </button>
+              )}
+              <button onClick={() => {
+                const leidas = notifs.filter(n => n.read).map(n => n.id)
+                if (leidas.length === 0) return
+                Promise.all(leidas.map(id => api.post('/superadmin/notifications', { action: 'mark_read', id }))).then(() => {
+                  setNotifs(prev => prev.filter(n => !n.read))
+                })
+              }} className="text-xs text-gray-400 hover:text-red-500">
+                Limpiar leídas
+              </button>
+            </div>
+          </div>
+          <div className="space-y-2 max-h-48 overflow-y-auto">
+            {notifs.map(n => (
+              <div key={n.id} className={`flex items-start gap-3 p-2 rounded-lg text-sm ${!n.read ? 'bg-blue-50 border border-blue-100' : 'bg-gray-50'}`}>
+                <div className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${!n.read ? 'bg-blue-500' : 'bg-gray-300'}`} />
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-xs">{n.title}</p>
+                  <p className="text-xs text-gray-500 truncate">{n.message}</p>
+                  <p className="text-xs text-gray-400 mt-0.5">{new Date(n.created_at).toLocaleString('es-ES')}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Alertas demos próximas a expirar */}
       {demosExpirando.length > 0 && (

@@ -164,6 +164,7 @@ match(true){
     $resource==='cron'&&$action==='test-all-emails'=>require __DIR__.'/cron/test-all-emails.php',
     // SuperAdmin — Facturación SYMBIO
     $resource==='superadmin'&&$action==='debug-factura'=>require __DIR__.'/superadmin/debug-factura.php',
+    $resource==='superadmin'&&$action==='notifications'=>require __DIR__.'/superadmin/notifications.php',
     $resource==='superadmin'&&$action==='empresa'=>require __DIR__.'/superadmin/empresa.php',
     $resource==='superadmin'&&$action==='debug-pdf'=>require __DIR__.'/superadmin/debug-pdf.php',
     $resource==='superadmin'&&$action==='test-pdf-simple'=>require __DIR__.'/superadmin/test-pdf-simple.php',

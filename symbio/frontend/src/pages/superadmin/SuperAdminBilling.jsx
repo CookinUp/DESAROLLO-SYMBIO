@@ -114,7 +114,9 @@ export default function SuperAdminBilling() {
     try {
       const sub = detalle.reduce((s,d)=>s+(parseFloat(d.cantidad||1)*parseFloat(d.precioUnitario||0)),0)
       const iva = sub*(parseFloat(form.ivaPorcentaje||21)/100)
-      await api.post('/superadmin/symbio-facturas', { ...form, subtotal: sub, ivaImporte: iva, total: sub+iva, detalle })
+      await api.post('/superadmin/symbio-facturas', { ...form, subtotal: sub, ivaImporte: iva, total: sub+iva, detalle,
+        clienteNombre: form.clienteNombre, clienteNif: form.clienteNif, clienteDireccion: form.clienteDireccion,
+        clienteEmail: form.clienteEmail, metodoPago: form.metodoPago })
       toast.success('Factura creada'); setModal(null); loadFacturas()
     } catch { toast.error('Error guardando') }
     finally { setSaving(false) }
@@ -136,8 +138,23 @@ export default function SuperAdminBilling() {
   }
 
   const [modalCierre, setModalCierre] = useState(false)
+  const [modalInforme, setModalInforme] = useState(false)
+  const [informeFechaDesde, setInformeFechaDesde] = useState('')
+  const [informeFechaHasta, setInformeFechaHasta] = useState('')
+  const [informeCliente, setInformeCliente] = useState('')
   const [fechaCierre, setFechaCierre] = useState('')
   const [cerrando, setCerrando] = useState(false)
+
+  const generarInforme = () => {
+    const token = encodeURIComponent(localStorage.getItem('accessToken') || '')
+    const params = new URLSearchParams()
+    if (informeCliente) params.append('client_id', informeCliente)
+    if (informeFechaDesde) params.append('fecha_desde', informeFechaDesde)
+    if (informeFechaHasta) params.append('fecha_hasta', informeFechaHasta)
+    params.append('token', token)
+    window.open(`/api/superadmin/informe-clientes-pdf?${params}`, '_blank')
+    setModalInforme(false)
+  }
 
   const cerrarPeriodo = async () => {
     if (!fechaCierre) { toast.error('Selecciona una fecha'); return }
@@ -244,6 +261,7 @@ export default function SuperAdminBilling() {
           {tab==='facturas' && (
             <div className="space-y-3">
               <div className="flex justify-end gap-2">
+                <button onClick={() => setModalInforme(true)} className="btn-secondary btn-sm">📊 Informe global</button>
                 <button onClick={() => { setFechaCierre(new Date().toISOString().split('T')[0]); setModalCierre(true) }} className="btn-secondary btn-sm">🔒 Cerrar período</button>
                 <button onClick={openCreateFac} className="btn-primary btn-sm"><Plus size={14}/>Nueva factura</button>
               </div>
@@ -263,7 +281,12 @@ export default function SuperAdminBilling() {
                           <td>
                             <div className="flex gap-1 items-center">
                               <button onClick={()=>window.open(`/api/superadmin/symbio-facturas/${f.id}/pdf?token=${localStorage.getItem('accessToken')}`, '_blank')} className="text-gray-400 hover:text-symbio-red" title="PDF"><Printer size={13}/></button>
-                              
+                              {f.estado==='pendiente' && <button onClick={()=>updateFacEstado(f.id,'pagada')} className="btn-outline btn-sm text-xs flex items-center gap-1"><CheckCircle size={11}/>Pagada</button>}
+                              {['pendiente','pagada','vencida'].includes(f.estado||'') ? (
+                                <button onClick={()=>anularFac(f)} className="text-orange-400 hover:text-orange-600" title="Anular factura"><XCircle size={13}/></button>
+                              ) : (
+                                <button onClick={()=>delFac(f)} className="text-gray-400 hover:text-red-500" title="Eliminar"><Trash2 size={13}/></button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -296,6 +319,26 @@ export default function SuperAdminBilling() {
                 </div>
                 {isPresModal && <div className="col-span-2"><label className="label text-xs">Título *</label><input value={form.titulo||''} onChange={e=>setForm(p=>({...p,titulo:e.target.value}))} className="input-field text-sm" placeholder="Propuesta Plan Empresa Premium..." /></div>}
                 {isFacModal && <div className="col-span-2"><label className="label text-xs">Concepto</label><input value={form.concepto||''} onChange={e=>setForm(p=>({...p,concepto:e.target.value}))} className="input-field text-sm" placeholder="Suscripción mensual Plan Empresa Premium..." /></div>}
+                {isFacModal && (
+                  <div className="col-span-2 border-t pt-3 mt-1">
+                    <p className="text-xs font-semibold text-gray-500 mb-2">Datos del cliente en la factura (opcional — se autocompletan del perfil)</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div><label className="label text-xs">Nombre / Razón social</label><input value={form.clienteNombre||''} onChange={e=>setForm(p=>({...p,clienteNombre:e.target.value}))} className="input-field text-sm" placeholder="Nombre empresa..." /></div>
+                      <div><label className="label text-xs">NIF / CIF</label><input value={form.clienteNif||''} onChange={e=>setForm(p=>({...p,clienteNif:e.target.value}))} className="input-field text-sm" placeholder="B12345678" /></div>
+                      <div className="col-span-2"><label className="label text-xs">Dirección</label><input value={form.clienteDireccion||''} onChange={e=>setForm(p=>({...p,clienteDireccion:e.target.value}))} className="input-field text-sm" placeholder="Calle, ciudad, CP..." /></div>
+                      <div><label className="label text-xs">Email</label><input type="email" value={form.clienteEmail||''} onChange={e=>setForm(p=>({...p,clienteEmail:e.target.value}))} className="input-field text-sm" placeholder="cliente@empresa.com" /></div>
+                      <div><label className="label text-xs">Método de pago</label>
+                        <select value={form.metodoPago||''} onChange={e=>setForm(p=>({...p,metodoPago:e.target.value}))} className="input-field text-sm">
+                          <option value="">— Seleccionar —</option>
+                          <option value="transferencia">Transferencia bancaria</option>
+                          <option value="domiciliacion">Domiciliación SEPA</option>
+                          <option value="tarjeta">Tarjeta</option>
+                          <option value="paypal">PayPal</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <div><label className="label text-xs">Fecha</label><input type="date" value={form.fecha||''} onChange={e=>setForm(p=>({...p,fecha:e.target.value}))} className="input-field text-sm" /></div>
                 <div><label className="label text-xs">{isPresModal?'Válido hasta':'Vencimiento'}</label><input type="date" value={form.validezHasta||form.fechaVencimiento||''} onChange={e=>setForm(p=>({...p,[isPresModal?'validezHasta':'fechaVencimiento']:e.target.value}))} className="input-field text-sm" /></div>
                 {isPresModal && <div><label className="label text-xs">Estado</label>
@@ -345,6 +388,42 @@ export default function SuperAdminBilling() {
             <div className="flex gap-3 p-5 border-t">
               <button onClick={()=>setModal(null)} className="btn-secondary flex-1">Cancelar</button>
               <button onClick={isPresModal?savePres:saveFac} disabled={saving} className="btn-primary flex-1">{saving?<div className="spinner w-5 h-5"/>:'Guardar'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal informe global */}
+      {modalInforme && (
+        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm shadow-symbio-lg">
+            <div className="flex items-center justify-between p-5 border-b">
+              <h2 className="font-bold">Informe global de facturación</h2>
+              <button onClick={() => setModalInforme(false)} className="text-gray-400 hover:text-red-500">✕</button>
+            </div>
+            <div className="p-5 space-y-3">
+              <div>
+                <label className="label text-xs">Cliente (opcional)</label>
+                <select value={informeCliente} onChange={e => setInformeCliente(e.target.value)} className="input-field text-sm">
+                  <option value="">Todos los clientes</option>
+                  {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="label text-xs">Desde</label>
+                  <input type="date" value={informeFechaDesde} onChange={e => setInformeFechaDesde(e.target.value)} className="input-field text-sm" />
+                </div>
+                <div>
+                  <label className="label text-xs">Hasta</label>
+                  <input type="date" value={informeFechaHasta} onChange={e => setInformeFechaHasta(e.target.value)} className="input-field text-sm" />
+                </div>
+              </div>
+              <p className="text-xs text-gray-400">Deja las fechas vacías para incluir todos los períodos.</p>
+            </div>
+            <div className="flex gap-3 p-5 border-t">
+              <button onClick={() => setModalInforme(false)} className="btn-secondary flex-1">Cancelar</button>
+              <button onClick={generarInforme} className="btn-primary flex-1">Generar PDF</button>
             </div>
           </div>
         </div>
