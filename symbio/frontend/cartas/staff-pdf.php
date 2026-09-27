@@ -90,7 +90,12 @@ $facRealDia=(float)($e['facturacion_real_dia']??$lastRev['facturacion_dia_real']
 $prodReal=$staffTotal>0&&$facRealDia>0?$facRealDia/$staffTotal:0;
 $diffProd=$prodPrevista>0?(($prodReal/$prodPrevista)-1)*100:0;
 $recomendacion='MANTENER STAFF';$recColor='#27ae60';
-if($prodReal>0&&$prodPrevista>0){if($diffProd<-10){$recomendacion='AUMENTAR STAFF';$recColor='#c0392b';}elseif($diffProd>15){$recomendacion='REDUCIR STAFF';$recColor='#2980b9';}}
+$facturacionSuperior=(float)($e['facturacion_real_dia']??0)>(float)($e['facturacion_prevista_dia']??0);
+if($prodReal>0&&$prodPrevista>0){
+    if($diffProd<-10){$recomendacion='AUMENTAR STAFF';$recColor='#c0392b';}
+    elseif($diffProd>15&&!$facturacionSuperior){$recomendacion='REDUCIR STAFF';$recColor='#2980b9';}
+    // Si facturación real > prevista, el equipo trabaja más de lo esperado → MANTENER STAFF
+}
 
 function f2($v){return number_format((float)$v,2,',','.');}
 function f1($v){return number_format((float)$v,1,',','.');}
@@ -134,7 +139,9 @@ $ajusteProd=1.0;
 if($prodReal>0&&$prodPrevista>0){if($diffProd>20)$ajusteProd=1.20;elseif($diffProd>10)$ajusteProd=1.10;elseif($diffProd<-10)$ajusteProd=0.90;}
 $maxCubAjustado=$maxCubBase*$ajusteProd;
 // Sugerencia de staff
-$staffSugeridoCocina=$maxCubAjustado>0?ceil($cubiertosServicio/$maxCubAjustado):0;
+// Usar cubiertos totales del día (no por servicio) porque el mismo equipo cubre todos los servicios
+$cubiertosServicioCalc=(int)$e['cubiertos_previstos_dia'];
+$staffSugeridoCocina=$maxCubAjustado>0?ceil($cubiertosServicioCalc/$maxCubAjustado):0;
 $staffSugeridoKP=max(1,ceil($staffSugeridoCocina*0.25));
 // Turno partido
 $turnosPartidosTotal=array_sum(array_column($detalle,'n_turnos_partidos'));
@@ -256,7 +263,7 @@ tr:nth-child(even) td{background:#fafafa;}
       <div style='background:#fff;border:1px solid #dbeafe;border-radius:6px;padding:8px;text-align:center;'>
         <div style='font-size:9px;color:#888;'>Cocineros sugeridos</div>
         <div style='font-size:16px;font-weight:700;color:#166534;'>{$staffSugeridoCocina}</div>
-        <div style='font-size:9px;color:#888;'>".round($cubiertosServicio)." cub ÷ ".number_format($maxCubAjustado,0,',','.')."</div>
+        <div style='font-size:9px;color:#888;'>".round($cubiertosServicioCalc)." cub/día ÷ ".number_format($maxCubAjustado,0,',','.')."</div>
       </div>
       <div style='background:#fff;border:1px solid #dbeafe;border-radius:6px;padding:8px;text-align:center;'>
         <div style='font-size:9px;color:#888;'>Kitchen Porter sugeridos</div>

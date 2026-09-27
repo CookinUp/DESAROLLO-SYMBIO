@@ -204,12 +204,22 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
     let recomendacion = 'MANTENER STAFF'
     let recColor = 'text-green-700 bg-green-50'
     let RecIcon = CheckCircle
+    const facturacionReal = parseFloat(cfg.facturacionRealDia) || 0
+    const facturacionPrevista = parseFloat(cfg.facturacionPrevistaDia) || 0
+    const facturacionSuperior = facturacionReal > facturacionPrevista
+
     if (prodReal > 0 && prodPrevista > 0) {
-      if (diffProd < -10) { recomendacion = 'AUMENTAR STAFF'; recColor = 'text-red-700 bg-red-50'; RecIcon = TrendingDown }
-      else if (diffProd > 15) { recomendacion = 'REDUCIR STAFF'; recColor = 'text-blue-700 bg-blue-50'; RecIcon = TrendingUp }
+      if (diffProd < -10) {
+        // Productividad real muy inferior a prevista → necesitamos más staff
+        recomendacion = 'AUMENTAR STAFF'; recColor = 'text-red-700 bg-red-50'; RecIcon = TrendingDown
+      } else if (diffProd > 15 && !facturacionSuperior) {
+        // Productividad superior pero facturación real NO supera la prevista → podría reducirse staff
+        recomendacion = 'REDUCIR STAFF'; recColor = 'text-blue-700 bg-blue-50'; RecIcon = TrendingUp
+      }
+      // Si facturación real > prevista, el equipo trabaja más de lo esperado → MANTENER STAFF
     } else if (ratioReal > 0 && parseFloat(cfg.ratioStaffCubiertos) > 0) {
       if (ratioReal > parseFloat(cfg.ratioStaffCubiertos) * 1.15) { recomendacion = 'AUMENTAR STAFF'; recColor = 'text-red-700 bg-red-50'; RecIcon = TrendingDown }
-      else if (ratioReal < parseFloat(cfg.ratioStaffCubiertos) * 0.85) { recomendacion = 'REDUCIR STAFF'; recColor = 'text-blue-700 bg-blue-50'; RecIcon = TrendingUp }
+      else if (ratioReal < parseFloat(cfg.ratioStaffCubiertos) * 0.85 && !facturacionSuperior) { recomendacion = 'REDUCIR STAFF'; recColor = 'text-blue-700 bg-blue-50'; RecIcon = TrendingUp }
     }
 
     // Sugerencia de staff basada en complejidad + productividad
@@ -223,7 +233,9 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
       else if (diffProd < -10) ajusteProd = 0.90
     }
     const maxCubPaxAjustado = maxCubPaxBase * ajusteProd
-    const cubiertosServicioCalc = parseInt(cfg.nServiciosDia) > 0 ? parseInt(cfg.cubiertosPrevistosDia) / parseInt(cfg.nServiciosDia) : parseInt(cfg.cubiertosPrevistosDia)
+    // El staff cubre todos los servicios del día con el mismo equipo (turno partido o jornada completa)
+    // Por eso usamos cubiertos totales del día, no por servicio
+    const cubiertosServicioCalc = parseInt(cfg.cubiertosPrevistosDia) || 0
     const staffSugeridoCocina = maxCubPaxAjustado > 0 ? Math.ceil(cubiertosServicioCalc / maxCubPaxAjustado) : 0
     const staffSugeridoKP = Math.max(1, Math.ceil(staffSugeridoCocina * 0.25)) // 1 KP por cada 4 cocineros aprox
     const staffSugeridoTotal = staffSugeridoCocina + staffSugeridoKP
@@ -238,7 +250,7 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
       costeTotalMes, costeTotalDia, costeLaboralCubierto, ratioCostesLab,
       prodPrevista, prodReal, diffProd,
       recomendacion, recColor, RecIcon,
-      maxCubPaxBase, maxCubPaxAjustado, ajusteProd,
+      maxCubPaxBase, maxCubPaxAjustado, ajusteProd, cubiertosServicioCalc,
       staffSugeridoCocina, staffSugeridoKP, staffSugeridoTotal,
       turnosPartidosTotal, complejidadObj
     }
@@ -491,7 +503,7 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
           <div className="bg-white rounded-lg p-3 text-center border border-blue-100">
             <p className="text-xs text-gray-500">Cocineros sugeridos</p>
             <p className="font-bold text-green-700 text-lg">{calcs.staffSugeridoCocina}</p>
-            <p className="text-xs text-gray-400">{Math.round(calcs.cubiertosServicio)} cub/servicio ÷ {calcs.maxCubPaxAjustado.toFixed(0)}</p>
+            <p className="text-xs text-gray-400">{Math.round(calcs.cubiertosServicioCalc)} cub/día ÷ {calcs.maxCubPaxAjustado.toFixed(0)}</p>
           </div>
           <div className="bg-white rounded-lg p-3 text-center border border-blue-100">
             <p className="text-xs text-gray-500">Kitchen Porter sugeridos</p>
@@ -532,7 +544,16 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
         ) : (
           <div className="overflow-x-auto">
             <table className="table text-xs">
-              
+              <thead>
+                <tr>
+                  <th className="text-left">Posición</th>
+                  <th className="text-center w-16">Cant.</th>
+                  <th className="text-right w-28">Salario bruto/mes</th>
+                  <th className="text-center w-16">% C.L.</th>
+                  <th className="text-right w-28">Subtotal/mes</th>
+                  <th className="w-8"></th>
+                </tr>
+              </thead>
               <tbody>
                 {detalle.map((d, i) => (
                   <tr key={i}>
@@ -545,12 +566,17 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
                     <td><input type="number" min="1" value={d.cantidad} onChange={e=>updateDetalle(i,'cantidad',e.target.value)} className="input-field text-xs py-1 px-2 w-16 text-center" /></td>
                     <td><input type="number" step="0.01" value={d.salarioBrutoMes} onChange={e=>updateDetalle(i,'salarioBrutoMes',e.target.value)} className="input-field text-xs py-1 px-2 w-24 text-right" /></td>
                     <td><input type="number" step="0.1" min="0" max="100" value={d.porcentajeCostesLaborales} onChange={e=>updateDetalle(i,'porcentajeCostesLaborales',e.target.value)} className="input-field text-xs py-1 px-2 w-16 text-center" /></td>
-                    
+                    <td className="text-right font-semibold text-symbio-black pr-2">{fmt2(d.costeTotalMes)} €</td>
+                    <td><button type="button" onClick={()=>setDetalle(prev=>prev.filter((_,j)=>j!==i))} className="text-red-400 hover:text-red-600 p-1">✕</button></td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
-                
+                <tr className="border-t-2 border-gray-200 bg-gray-50">
+                  <td colSpan={4} className="text-right font-bold text-xs pr-2 py-2">TOTAL/MES</td>
+                  <td className="text-right font-bold text-symbio-red pr-2">{fmt2(calcs.costeTotalMes)} €</td>
+                  <td></td>
+                </tr>
               </tfoot>
             </table>
           </div>
