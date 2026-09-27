@@ -84,9 +84,10 @@ foreach($subrecetasUnicas as $br){
 header('Content-Type: text/html; charset=UTF-8');
 echo '<!DOCTYPE html><html><head><meta charset="UTF-8">
 <title>'.htmlspecialchars($carta['name']).' &mdash; '.$modeLabel.'</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;}
+body{font-family:\'Josefin Sans\',Arial,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;}
 .page{padding:20px;page-break-after:always;min-height:257mm;display:flex;flex-direction:column;}
 .page:last-child{page-break-after:auto;}
 .cover{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;text-align:center;}
@@ -121,9 +122,8 @@ td{padding:3px 6px;border-bottom:1px solid #f0f0f0;}
 // PORTADA
 echo '<div class="page"><div class="cover">
 <div class="cover-logos">
-<img src="'.$logoSymbio.'" onerror="this.style.display=\'none\'">
-'.($restaurantLogo?'<img src="'.htmlspecialchars($restaurantLogo).'" onerror="this.style.display=\'none\'">':'').'
 '.($clientLogo?'<img src="'.htmlspecialchars($clientLogo).'" onerror="this.style.display=\'none\'">':'').'
+'.($restaurantLogo?'<img src="'.htmlspecialchars($restaurantLogo).'" onerror="this.style.display=\'none\'">':'').'
 </div>
 <div class="cover-title">'.htmlspecialchars($carta['name']).'</div>
 <div class="cover-season">'.htmlspecialchars($carta['season']??'').' '.($carta['year']??'').'</div>
@@ -135,8 +135,8 @@ echo '<div class="page"><div class="cover">
 '.($carta['restaurant_website']?htmlspecialchars($carta['restaurant_website']):'').'
 </div>
 <div style="margin-top:30px;font-size:10px;color:#aaa;">'.$modeLabel.' &nbsp;|&nbsp; '.date('d/m/Y').'</div>
+<div style="margin-top:20px;text-align:center;"><img src="'.$logoSymbio.'" style="height:16px;opacity:0.5;" onerror="this.style.display=\'none\'"><br><span style="font-size:9px;color:#bbb;">Powered by SYMBIO</span></div>
 </div>
-<div class="footer"><img src="'.$logoSymbio.'" style="height:18px;" onerror="this.style.display=\'none\'"><span>'.htmlspecialchars($carta['name']).'</span><span>P&aacute;g. 1</span></div>
 </div>';
 
 // ÍNDICE
@@ -212,7 +212,7 @@ foreach($byPartida as $partida=>$items){
 <div class="recipe-meta">'.($item['partida_name']?'<strong>Partida:</strong> '.htmlspecialchars($item['partida_name']).' &nbsp;|&nbsp; ':'').'<strong>Personas:</strong> '.$item['portions'].($item['vajilla']?' &nbsp;|&nbsp; <strong>Vajilla:</strong> '.htmlspecialchars($item['vajilla']):'').($item['temp_service']?' &nbsp;|&nbsp; <strong>T&ordf;:</strong> '.htmlspecialchars($item['temp_service']):'').'</div>
 '.($item['pvp']>0?'<div class="recipe-pvp">'.($showCostes?'Coste/pers: '.number_format((float)$item['cost_per_portion'],2,',','.').' &euro; &nbsp;|&nbsp; Ratio: '.$item['ratio_cost_income'].'% &nbsp;|&nbsp; ':'').'PVP: '.number_format((float)$item['pvp'],2,',','.').' &euro; &nbsp;|&nbsp; PVP+IVA: '.number_format((float)$item['pvp_with_vat'],2,',','.').' &euro;</div>':'').'
 </div>
-'.($item['photo_url']?'<img src="'.htmlspecialchars($item['photo_url']).'" style="max-height:120px;max-width:160px;object-fit:cover;border-radius:6px;border:1px solid #eee;" onerror="this.style.display=\'none\'">':'').'
+'.($item['photo_url']?'<img src="'.htmlspecialchars($item['photo_url']).'" style="max-height:200px;max-width:220px;object-fit:cover;border-radius:6px;border:1px solid #eee;" onerror="this.style.display=\'none\'">':'').'
 </div>
 </div>';
         

@@ -84,8 +84,10 @@ header('Content-Type: text/html; charset=UTF-8');
 <!DOCTYPE html><html><head><meta charset="UTF-8">
 <title>Inventario Semielaborados — <?=xee($restaurant['name']??'')?></title>
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&display=swap');
+
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:20px;}
+body{font-family:'Josefin Sans',Arial,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:20px;}
 .header{border-bottom:3px solid #c0392b;padding-bottom:12px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:flex-start;}
 .logos{display:flex;align-items:center;gap:12px;}
 .logos img{height:32px;object-fit:contain;}

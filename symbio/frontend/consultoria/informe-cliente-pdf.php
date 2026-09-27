@@ -44,8 +44,10 @@ header('Content-Type: text/html; charset=UTF-8');
 <meta charset="UTF-8">
 <title>Informe Cliente - <?=xe($bc['name'])?></title>
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&display=swap');
+
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:Arial,Helvetica,sans-serif;font-size:10px;color:#1a1a1a;background:#fff;padding:24px;}
+body{font-family:'Josefin Sans',Arial,sans-serif;font-size:10px;color:#1a1a1a;background:#fff;padding:24px;}
 .header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #c0392b;padding-bottom:12px;margin-bottom:16px;}
 .header img{height:36px;object-fit:contain;}
 .header h1{font-size:18px;font-weight:700;}

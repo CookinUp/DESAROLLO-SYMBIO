@@ -142,8 +142,10 @@ header('Content-Type: text/html; charset=UTF-8');
 <meta charset="UTF-8">
 <title><?=xem($menu['nombre_evento'])?></title>
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&display=swap');
+
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:20px;}
+body{font-family:'Josefin Sans',Arial,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:20px;}
 .header{border-bottom:3px solid #c0392b;padding-bottom:14px;margin-bottom:18px;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;}
 .logos{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px;}
 .title-block h1{font-size:13px;font-weight:700;color:#c0392b;text-transform:uppercase;letter-spacing:1px;}

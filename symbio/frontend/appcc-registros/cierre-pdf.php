@@ -91,8 +91,10 @@ header('Content-Type: text/html; charset=UTF-8');
 <meta charset="UTF-8">
 <title>Registros APPCC - <?=xe($rest['name'])?> - <?=$mesLabel?></title>
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&display=swap');
+
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:Arial,Helvetica,sans-serif;font-size:9px;color:#1a1a1a;background:#fff;padding:16px;}
+body{font-family:'Josefin Sans',Arial,sans-serif;font-size:9px;color:#1a1a1a;background:#fff;padding:16px;}
 .header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #c0392b;padding-bottom:10px;margin-bottom:14px;}
 .header-left img{height:32px;object-fit:contain;}
 .header-right{text-align:right;}

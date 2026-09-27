@@ -52,8 +52,10 @@ header('Content-Type: text/html; charset=UTF-8');
 echo '<!DOCTYPE html><html><head><meta charset="UTF-8">
 <title>Alérgenos &mdash; '.htmlspecialchars($carta['name']).'</title>
 <style>
+@import url(\'https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&display=swap\');
+
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:Arial,Helvetica,sans-serif;font-size:10px;color:#1a1a1a;background:#fff;padding:15px;}
+body{font-family:\'Josefin Sans\',Arial,sans-serif;font-size:10px;color:#1a1a1a;background:#fff;padding:15px;}
 @page{size:A4 landscape;margin:0.8cm;}
 @media print{body{padding:0;}}
 .header{display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid #c0392b;padding-bottom:10px;margin-bottom:15px;}

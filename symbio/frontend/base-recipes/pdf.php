@@ -222,8 +222,10 @@ if($notesText){$extraInfoHtml.="<div class='section'><div class='section-title'>
 echo "<!DOCTYPE html><html><head><meta charset='UTF-8'>
 <title>".htmlspecialchars($recipe['name'])."</title>
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&display=swap');
+
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:20px;}
+body{font-family:'Josefin Sans',Arial,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:20px;}
 .header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #c0392b;padding-bottom:14px;margin-bottom:18px;}
 .recipe-title{font-size:20px;font-weight:700;color:#1a1a1a;margin-bottom:3px;}
 .recipe-meta{color:#666;font-size:10px;margin-top:3px;}

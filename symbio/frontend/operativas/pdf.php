@@ -95,8 +95,10 @@ header('Content-Type: text/html; charset=UTF-8');
 <!DOCTYPE html><html><head><meta charset="UTF-8">
 <title>Operativa <?=xeop($fechaStr)?> — <?=xeop($op['restaurant_name']??'')?></title>
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&display=swap');
+
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:15px;}
+body{font-family:'Josefin Sans',Arial,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:15px;}
 .header{border-bottom:3px solid #c0392b;padding-bottom:10px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:flex-start;}
 .logos{display:flex;align-items:center;gap:10px;}
 .logos img{height:30px;object-fit:contain;}
