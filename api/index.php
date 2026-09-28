@@ -78,6 +78,8 @@ match(true){
     $resource==='cartas'&&$action==='ingredientes'   =>(function()use($segments){$_GET['carta_id']=$segments[2]??0;require __DIR__.'/cartas/ingredientes.php';})(),
     $resource==='cartas'&&$action==='staff'          =>(function()use($segments){$_GET['carta_id']=$segments[2]??0;require __DIR__.'/cartas/staff.php';})(),
     $resource==='cartas'&&$action==='staff-pdf'      =>(function()use($segments){$_GET['carta_id']=$segments[2]??0;require __DIR__.'/cartas/staff-pdf.php';})(),
+    $resource==='cartas'&&$action==='staff-revisiones'=>(function()use($segments){$_GET['carta_id']=$segments[2]??0;if(isset($segments[3]))$_GET['id']=$segments[3];require __DIR__.'/cartas/staff-revisiones.php';})(),
+    $resource==='cartas'&&$action==='staff-revision-pdf'=>(function()use($segments){$_GET['carta_id']=$segments[2]??0;$_GET['revision_id']=$segments[3]??0;require __DIR__.'/cartas/staff-revision-pdf.php';})(),
     $resource==='cartas'&&$action==='ingredientes-pdf'=>(function()use($segments){$_GET['carta_id']=$segments[2]??0;require __DIR__.'/cartas/ingredientes-pdf.php';})(),
     $resource==='cartas'&&$action==='appcc-pdf'       =>(function()use($segments){$_GET['carta_id']=$segments[2]??0;require __DIR__.'/cartas/appcc-pdf.php';})(),
     $resource==='cartas'&&$action==='listado-pdf'     =>(function()use($segments){$_GET['carta_id']=$segments[2]??0;require __DIR__.'/cartas/listado-pdf.php';})(),

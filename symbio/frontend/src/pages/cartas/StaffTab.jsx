@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Plus, Trash2, Save, RefreshCw, TrendingUp, TrendingDown, Minus, Users, ChefHat, AlertTriangle, CheckCircle, FileText } from 'lucide-react'
+import { Plus, Trash2, Save, RefreshCw, TrendingUp, TrendingDown, Minus, Users, ChefHat, AlertTriangle, CheckCircle, FileText, History, PlusCircle, Pencil, FileDown } from 'lucide-react'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
 
@@ -67,6 +67,24 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
   // Detalle de posiciones
   const [detalle, setDetalle] = useState([])
 
+  // Revisiones periódicas
+  const [revisiones, setRevisiones] = useState([])
+  const [showRevModal, setShowRevModal] = useState(false)
+  const [savingRev, setSavingRev] = useState(false)
+  const [revEditId, setRevEditId] = useState(null)
+  const [revForm, setRevForm] = useState({
+    mesAnio: new Date().toISOString().slice(0,7),
+    fechaInicio: '',
+    fechaFin: '',
+    cubiertosRealesDia: '',
+    facturacionRealDia: '',
+    staffCocinaReal: '',
+    kpReal: '',
+    notas: ''
+  })
+  // Posiciones editables en revisión
+  const [revDetalle, setRevDetalle] = useState([])
+
   // ── Carga inicial ──────────────────────────────────────────────────────────
   const load = useCallback(async () => {
     if (!cartaId) return
@@ -106,7 +124,7 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
       if (d.detalle?.length) {
         setDetalle(d.detalle.map(x => ({
           posicionId: x.posicion_id || '',
-          posicionNombre: x.posicion_nombre || '',
+          posicionNombre: x.posicion_name || x.posicion_nombre || '',
           cantidad: x.cantidad || 1,
           salarioBrutoMes: x.salario_bruto_mes || 0,
           porcentajeCostesLaborales: x.porcentaje_costes_laborales || 30,
@@ -117,6 +135,11 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
           tipoContrato: x.tipo_contrato || 'Indefinido',
         })))
       }
+    // Cargar revisiones periódicas
+      try {
+        const rv = await api.get(`/cartas/staff-revisiones/${cartaId}`)
+        setRevisiones(rv.data.revisiones || [])
+      } catch {}
     } catch (e) { toast.error('Error cargando datos de staff') }
     finally { setLoading(false) }
   }, [cartaId])
@@ -228,17 +251,44 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
     // Ajuste por productividad: si prod real > prevista en >10%, el ratio puede ser más generoso (+15%)
     let ajusteProd = 1
     if (prodReal > 0 && prodPrevista > 0) {
+      // Solo ajustamos al alza cuando la productividad real supera la prevista
+      // (el equipo rinde más → puede atender más cubiertos por persona)
+      // Si la productividad es inferior, NO reducimos el ratio: la sugerencia
+      // se basa en la complejidad de la carta y los cubiertos previstos.
+      // La recomendación "AUMENTAR STAFF" ya informa de la situación.
       if (diffProd > 20) ajusteProd = 1.20
       else if (diffProd > 10) ajusteProd = 1.10
-      else if (diffProd < -10) ajusteProd = 0.90
+      // diffProd < -10 → no penalizar el ratio, mantener ajusteProd = 1
     }
     const maxCubPaxAjustado = maxCubPaxBase * ajusteProd
     // El staff cubre todos los servicios del día con el mismo equipo (turno partido o jornada completa)
-    // Por eso usamos cubiertos totales del día, no por servicio
     const cubiertosServicioCalc = parseInt(cfg.cubiertosPrevistosDia) || 0
-    const staffSugeridoCocina = maxCubPaxAjustado > 0 ? Math.ceil(cubiertosServicioCalc / maxCubPaxAjustado) : 0
+    // Staff operativo por complejidad: cuántos cocineros se necesitan trabajando cada día
+    const staffOperativoComplejidad = maxCubPaxAjustado > 0 ? Math.ceil(cubiertosServicioCalc / maxCubPaxAjustado) : 0
+
+    // Límite por ratio coste laboral ≤ 35% de facturación real
+    // Si hay facturación real, calculamos cuántos cocineros puede "pagar" el negocio
+    const facturacionRef = facturacionReal > 0 ? facturacionReal : parseFloat(cfg.facturacionPrevistaDia) || 0
+    const RATIO_MAX_LABORAL = 0.35 // 35% máximo de coste laboral sobre facturación
+    // Coste medio por cocinero/día (usando el coste total actual dividido entre staff actual)
+    const costeMedioPersonaDia = staffTotal > 0 && costeTotalDia > 0 ? costeTotalDia / staffTotal : 0
+    // Máximo staff que permite el ratio del 35%
+    const staffMaxPorRatio = costeMedioPersonaDia > 0 && facturacionRef > 0
+      ? Math.floor((facturacionRef * RATIO_MAX_LABORAL) / costeMedioPersonaDia)
+      : 0
+    // Staff operativo: el menor entre complejidad y límite de ratio (si hay datos de coste)
+    const staffOperativoCocina = staffMaxPorRatio > 0
+      ? Math.min(staffOperativoComplejidad, staffMaxPorRatio)
+      : staffOperativoComplejidad
+
+    // Factor de cobertura: cuántos empleados en plantilla se necesitan para que siempre haya staffOperativo trabajando
+    // teniendo en cuenta días libres, vacaciones y festivos
+    const factorCobertura = diasEfectivos > 0 ? diasAperturaAnio / diasEfectivos : 1
+    const staffSugeridoCocina = Math.ceil(staffOperativoCocina * factorCobertura)
     const staffSugeridoKP = Math.max(1, Math.ceil(staffSugeridoCocina * 0.25)) // 1 KP por cada 4 cocineros aprox
     const staffSugeridoTotal = staffSugeridoCocina + staffSugeridoKP
+    // Ratio coste laboral real sobre facturación real (para mostrar)
+    const ratioCosteLaboralReal = facturacionReal > 0 ? (costeTotalDia / facturacionReal) * 100 : 0
 
     // Cocineros a turno partido (del detalle)
     const turnosPartidosTotal = detalle.reduce((s, d) => s + (parseInt(d.nTurnosPartidos) || 0), 0)
@@ -251,6 +301,8 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
       prodPrevista, prodReal, diffProd,
       recomendacion, recColor, RecIcon,
       maxCubPaxBase, maxCubPaxAjustado, ajusteProd, cubiertosServicioCalc,
+      staffOperativoComplejidad, staffOperativoCocina, factorCobertura, cubiertosServicioCalc,
+      staffMaxPorRatio, ratioCosteLaboralReal, costeMedioPersonaDia,
       staffSugeridoCocina, staffSugeridoKP, staffSugeridoTotal,
       turnosPartidosTotal, complejidadObj
     }
@@ -300,6 +352,78 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
 
   const c = cfg
   const set = (field, val) => setCfg(p => ({ ...p, [field]: val }))
+
+  // ── Guardar revisión periódica ──────────────────────────────────────────────
+  const openNewRevModal = () => {
+    const now = new Date()
+    const mesAnio = now.toISOString().slice(0,7)
+    const primerDia = mesAnio + '-01'
+    const ultimoDia = new Date(now.getFullYear(), now.getMonth()+1, 0).toISOString().slice(0,10)
+    setRevEditId(null)
+    setRevForm({ mesAnio, fechaInicio: primerDia, fechaFin: ultimoDia, cubiertosRealesDia: cfg.cubiertosPrevistosDia, facturacionRealDia: cfg.facturacionRealDia, staffCocinaReal: calcs.staffCocina, kpReal: calcs.kp, notas: '' })
+    setRevDetalle(detalle.map(d => ({ ...d })))
+    setShowRevModal(true)
+  }
+
+  const openEditRevModal = async (rv) => {
+    setRevEditId(rv.id)
+    setRevForm({ mesAnio: rv.mes_anio, fechaInicio: rv.fecha_inicio || rv.mes_anio+'-01', fechaFin: rv.fecha_fin || '', cubiertosRealesDia: rv.cubiertos_reales_dia, facturacionRealDia: rv.facturacion_real_dia, staffCocinaReal: rv.staff_cocina_real, kpReal: rv.kp_real, notas: rv.notas || '' })
+    // Cargar el detalle guardado en la revisión (si existe), si no usar el del tab como base
+    if (rv.detalle_json) {
+      try {
+        const det = JSON.parse(rv.detalle_json)
+        setRevDetalle(det.map(d => ({ posicionNombre: d.posicionNombre || d.posicion_nombre || '', cantidad: d.cantidad || 1, salarioBrutoMes: d.salarioBrutoMes || d.salario_bruto_mes || 0, porcentajeCostesLaborales: d.porcentajeCostesLaborales || d.porcentaje_costes_laborales || 30 })))
+      } catch { setRevDetalle(detalle.map(d => ({ ...d }))) }
+    } else {
+      // Usar el detalle actual del tab como punto de partida para la revisión
+      setRevDetalle(detalle.map(d => ({ ...d })))
+    }
+    setShowRevModal(true)
+  }
+
+  const handleSaveRevision = async () => {
+    if (!revForm.mesAnio) return toast.error('Selecciona el mes')
+    setSavingRev(true)
+    const isKPFn = d => /kitchen porter|stewarding|pinche/i.test(d.posicionNombre || d.posicion_name || '')
+    const staffCocinaCalc = revDetalle.filter(d => !isKPFn(d)).reduce((s,d) => s + (parseInt(d.cantidad)||0), 0)
+    const kpCalc = revDetalle.filter(d => isKPFn(d)).reduce((s,d) => s + (parseInt(d.cantidad)||0), 0)
+    try {
+      const r = await api.post(`/cartas/staff-revisiones/${cartaId}`, {
+        id: revEditId || null,
+        mesAnio: revForm.mesAnio,
+        fechaInicio: revForm.fechaInicio || '',
+        fechaFin: revForm.fechaFin || '',
+        cubiertosRealesDia: parseFloat(revForm.cubiertosRealesDia) || 0,
+        facturacionRealDia: parseFloat(revForm.facturacionRealDia) || 0,
+        staffCocinaReal: staffCocinaCalc || parseInt(revForm.staffCocinaReal) || 0,
+        kpReal: kpCalc || parseInt(revForm.kpReal) || 0,
+        notas: revForm.notas,
+        detalle: revDetalle.map(d => ({ posicionNombre: d.posicionNombre || d.posicion_name, cantidad: parseInt(d.cantidad)||0, salarioBrutoMes: parseFloat(d.salarioBrutoMes||d.salario_bruto_mes)||0, porcentajeCostesLaborales: parseFloat(d.porcentajeCostesLaborales||d.porcentaje_costes_laborales)||30 }))
+      })
+      setRevisiones(prev => {
+        const idx = prev.findIndex(rv => rv.id === (revEditId || -1) || rv.mes_anio === revForm.mesAnio)
+        if (idx >= 0) { const n = [...prev]; n[idx] = r.data.revision; return n }
+        return [r.data.revision, ...prev]
+      })
+      setShowRevModal(false)
+      toast.success('Revisión guardada')
+    } catch (err) { toast.error('Error guardando revisión') }
+    finally { setSavingRev(false) }
+  }
+
+  const handleDeleteRevision = async (id) => {
+    if (!confirm('¿Eliminar esta revisión?')) return
+    try {
+      await api.delete(`/cartas/staff-revisiones/${cartaId}/${id}`)
+      setRevisiones(prev => prev.filter(r => r.id !== id))
+      toast.success('Revisión eliminada')
+    } catch (err) { toast.error('Error eliminando revisión') }
+  }
+
+  const handleRevPDF = async (rv) => {
+    const token = localStorage.getItem('accessToken')
+    window.open(`/api/cartas/staff-revision-pdf/${cartaId}/${rv.id}?token=${token}`, '_blank')
+  }
 
   if (loading) return <div className="flex justify-center py-12"><div className="spinner w-8 h-8" /></div>
 
@@ -487,23 +611,37 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
       {/* ── Sugerencia de staff ── */}
       <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
         <p className="font-bold text-sm text-blue-800 mb-3 flex items-center gap-2">
-          <Users size={15} />💡 Sugerencia de staff según complejidad y productividad
+          <Users size={15} />💡 Sugerencia de staff según complejidad, descansos y ratio de costes
         </p>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 mb-3">
           <div className="bg-white rounded-lg p-3 text-center border border-blue-100">
             <p className="text-xs text-gray-500">Complejidad carta</p>
             <p className="font-bold text-blue-800 text-lg">{calcs.complejidadObj?.v}/5</p>
             <p className="text-xs text-gray-400">{calcs.complejidadObj?.desc}</p>
           </div>
           <div className="bg-white rounded-lg p-3 text-center border border-blue-100">
-            <p className="text-xs text-gray-500">Máx. cub/cocinero/servicio</p>
+            <p className="text-xs text-gray-500">Máx. cub/cocinero/día</p>
             <p className="font-bold text-blue-800 text-lg">{calcs.maxCubPaxAjustado.toFixed(0)}</p>
             <p className="text-xs text-gray-400">base: {calcs.maxCubPaxBase} {calcs.ajusteProd !== 1 ? `× ${calcs.ajusteProd.toFixed(2)} (prod.)` : ''}</p>
           </div>
           <div className="bg-white rounded-lg p-3 text-center border border-blue-100">
-            <p className="text-xs text-gray-500">Cocineros sugeridos</p>
-            <p className="font-bold text-green-700 text-lg">{calcs.staffSugeridoCocina}</p>
-            <p className="text-xs text-gray-400">{Math.round(calcs.cubiertosServicioCalc)} cub/día ÷ {calcs.maxCubPaxAjustado.toFixed(0)}</p>
+            <p className="text-xs text-gray-500">Operativos/día (complejidad)</p>
+            <p className="font-bold text-green-700 text-lg">{calcs.staffOperativoComplejidad}</p>
+            <p className="text-xs text-gray-400">{Math.round(calcs.cubiertosServicioCalc)} cub ÷ {calcs.maxCubPaxAjustado.toFixed(0)}</p>
+          </div>
+          <div className={`rounded-lg p-3 text-center border ${calcs.staffMaxPorRatio > 0 && calcs.staffMaxPorRatio < calcs.staffOperativoComplejidad ? 'border-amber-300 bg-amber-50' : 'bg-white border-blue-100'}`}>
+            <p className="text-xs text-gray-500">Límite ratio 35% fact.</p>
+            <p className={`font-bold text-lg ${calcs.staffMaxPorRatio > 0 && calcs.staffMaxPorRatio < calcs.staffOperativoComplejidad ? 'text-amber-700' : 'text-green-700'}`}>
+              {calcs.staffMaxPorRatio > 0 ? calcs.staffMaxPorRatio : '—'}
+            </p>
+            <p className="text-xs text-gray-400">
+              {calcs.ratioCosteLaboralReal > 0 ? `actual: ${calcs.ratioCosteLaboralReal.toFixed(1)}%` : 'sin fact. real'}
+            </p>
+          </div>
+          <div className="bg-white rounded-lg p-3 text-center border border-blue-100">
+            <p className="text-xs text-gray-500">Plantilla sugerida</p>
+            <p className="font-bold text-green-800 text-lg">{calcs.staffSugeridoCocina}</p>
+            <p className="text-xs text-gray-400">×{calcs.factorCobertura.toFixed(2)} cobertura descansos</p>
           </div>
           <div className="bg-white rounded-lg p-3 text-center border border-blue-100">
             <p className="text-xs text-gray-500">Kitchen Porter sugeridos</p>
@@ -533,7 +671,7 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
         )}
       </div>
 
-      {/* ── Detalle de posiciones ── */}
+            {/* ── Detalle de posiciones ── */}
       <div className="card">
         <div className="flex items-center justify-between mb-3">
           <p className="font-semibold text-sm flex items-center gap-2"><ChefHat size={15} className="text-symbio-red" />Estructura de personal</p>
@@ -626,6 +764,150 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
         <label className="label text-xs">Notas del asesor</label>
         <textarea value={c.notas} onChange={e=>set('notas',e.target.value)} rows={3} className="input-field text-sm" placeholder="Observaciones, recomendaciones específicas..." />
       </div>
+
+      {/* ── Revisiones periódicas ── */}
+      <div className="card">
+        <div className="flex items-center justify-between mb-3">
+          <p className="font-semibold text-sm flex items-center gap-2"><History size={15} className="text-symbio-red" />Revisiones periódicas de staff</p>
+          <button type="button" onClick={openNewRevModal} className="btn-outline btn-sm text-xs flex items-center gap-1"><PlusCircle size={13}/>Nueva revisión</button>
+        </div>
+        {revisiones.length === 0 ? (
+          <p className="text-xs text-gray-400 text-center py-4">Sin revisiones guardadas. Registra la evolución mensual del staff.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table text-xs">
+              <thead>
+                <tr>
+                  <th>Mes</th>
+                  <th className="text-center">Cub/día</th>
+                  <th className="text-center">Fact/día</th>
+                  <th className="text-center">Cocina</th>
+                  <th className="text-center">KP</th>
+                  <th className="text-right">Prod. real</th>
+                  <th className="text-right">Coste/día</th>
+                  <th className="text-center">Recomendación</th>
+                  <th className="text-center w-24">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {revisiones.map(rv => (
+                  <tr key={rv.id}>
+                    <td className="font-semibold">{rv.mes_anio}</td>
+                    <td className="text-center">{rv.cubiertos_reales_dia}</td>
+                    <td className="text-center">{parseFloat(rv.facturacion_real_dia).toLocaleString('es-ES',{minimumFractionDigits:0})} €</td>
+                    <td className="text-center font-bold">{rv.staff_cocina_real}</td>
+                    <td className="text-center">{rv.kp_real}</td>
+                    <td className="text-right">{parseFloat(rv.productividad_real).toFixed(0)} €/p</td>
+                    <td className="text-right">{parseFloat(rv.coste_laboral_dia).toFixed(0)} €</td>
+                    <td className="text-center">
+                      <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${rv.recomendacion==='MANTENER STAFF'?'bg-green-100 text-green-700':rv.recomendacion==='AUMENTAR STAFF'?'bg-red-100 text-red-700':'bg-blue-100 text-blue-700'}`}>{rv.recomendacion}</span>
+                    </td>
+                    <td className="text-center">
+                      <div className="flex items-center justify-center gap-1">
+                        <button type="button" onClick={() => openEditRevModal(rv)} className="text-blue-400 hover:text-blue-600 p-1" title="Editar"><Pencil size={12}/></button>
+                        <button type="button" onClick={() => handleRevPDF(rv)} className="text-gray-400 hover:text-gray-600 p-1" title="PDF"><FileDown size={12}/></button>
+                        <button type="button" onClick={() => handleDeleteRevision(rv.id)} className="text-red-400 hover:text-red-600 p-1" title="Eliminar"><Trash2 size={12}/></button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Modal nueva revisión */}
+      {showRevModal && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-symbio-lg w-full max-w-2xl p-6 my-4">
+            <h3 className="font-bold text-base mb-4 flex items-center gap-2"><History size={16} className="text-symbio-red"/>{revEditId ? 'Editar revisión' : 'Nueva revisión'} de staff</h3>
+            <div className="space-y-4">
+              {/* Datos generales */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="label text-xs">Mes</label>
+                  <input type="month" value={revForm.mesAnio} onChange={e => setRevForm(p=>({...p,mesAnio:e.target.value}))} className="input-field text-sm" disabled={!!revEditId} />
+                </div>
+                <div>
+                  <label className="label text-xs">Fecha inicio período</label>
+                  <input type="date" value={revForm.fechaInicio} onChange={e=>setRevForm(p=>({...p,fechaInicio:e.target.value}))} className="input-field text-sm" />
+                </div>
+                <div>
+                  <label className="label text-xs">Fecha fin período</label>
+                  <input type="date" value={revForm.fechaFin} onChange={e=>setRevForm(p=>({...p,fechaFin:e.target.value}))} className="input-field text-sm" />
+                </div>
+                <div>
+                  <label className="label text-xs">Días del período</label>
+                  <div className="input-field text-sm bg-gray-50 text-gray-600 flex items-center">
+                    {revForm.fechaInicio && revForm.fechaFin ? Math.max(1, Math.round((new Date(revForm.fechaFin)-new Date(revForm.fechaInicio))/(1000*60*60*24))+1) : '—'} días
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="label text-xs">Cubiertos reales/día</label>
+                  <input type="number" value={revForm.cubiertosRealesDia} onChange={e=>setRevForm(p=>({...p,cubiertosRealesDia:e.target.value}))} className="input-field text-sm" />
+                </div>
+                <div>
+                  <label className="label text-xs">Facturación real/día (€)</label>
+                  <input type="number" step="0.01" value={revForm.facturacionRealDia} onChange={e=>setRevForm(p=>({...p,facturacionRealDia:e.target.value}))} className="input-field text-sm" />
+                </div>
+              </div>
+
+              {/* Posiciones de cocina editables */}
+              <div>
+                <p className="label text-xs mb-2 flex items-center gap-1"><ChefHat size={12}/>Posiciones de cocina en este período</p>
+                <div className="overflow-x-auto">
+                  <table className="table text-xs">
+                    <thead>
+                      <tr>
+                        <th className="text-left">Posición</th>
+                        <th className="text-center w-16">Cant.</th>
+                        <th className="text-right w-28">Salario/mes</th>
+                        <th className="text-center w-16">% CL</th>
+                        <th className="text-right w-24">Subtotal</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {revDetalle.map((d, i) => (
+                        <tr key={i}>
+                          <td className="font-medium">{d.posicionNombre || d.posicion_name || '—'}</td>
+                          <td><input type="number" min="0" value={d.cantidad} onChange={e => setRevDetalle(prev => { const n=[...prev]; n[i]={...n[i],cantidad:e.target.value}; return n })} className="input-field text-xs py-1 px-2 w-14 text-center" /></td>
+                          <td><input type="number" step="0.01" value={d.salarioBrutoMes||d.salario_bruto_mes||0} onChange={e => setRevDetalle(prev => { const n=[...prev]; n[i]={...n[i],salarioBrutoMes:e.target.value}; return n })} className="input-field text-xs py-1 px-2 w-24 text-right" /></td>
+                          <td><input type="number" step="0.1" value={d.porcentajeCostesLaborales||d.porcentaje_costes_laborales||30} onChange={e => setRevDetalle(prev => { const n=[...prev]; n[i]={...n[i],porcentajeCostesLaborales:e.target.value}; return n })} className="input-field text-xs py-1 px-2 w-14 text-center" /></td>
+                          <td className="text-right font-semibold">
+                            {(() => { const sal=parseFloat(d.salarioBrutoMes||d.salario_bruto_mes||0); const pct=parseFloat(d.porcentajeCostesLaborales||d.porcentaje_costes_laborales||30); const cant=parseInt(d.cantidad)||0; return ((sal*(1+pct/100))*cant).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) })() } €
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t-2 border-gray-200 bg-gray-50">
+                        <td colSpan={4} className="text-right font-bold text-xs pr-2 py-1">TOTAL/MES</td>
+                        <td className="text-right font-bold text-symbio-red pr-1">
+                          {revDetalle.reduce((s,d) => { const sal=parseFloat(d.salarioBrutoMes||d.salario_bruto_mes||0); const pct=parseFloat(d.porcentajeCostesLaborales||d.porcentaje_costes_laborales||30); const cant=parseInt(d.cantidad)||0; return s+(sal*(1+pct/100))*cant }, 0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})} €
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+
+              <div>
+                <label className="label text-xs">Notas del período</label>
+                <textarea value={revForm.notas} onChange={e=>setRevForm(p=>({...p,notas:e.target.value}))} rows={2} className="input-field text-sm" placeholder="Observaciones, incidencias, cambios de temporada..." />
+              </div>
+            </div>
+            <div className="flex gap-3 mt-5">
+              <button type="button" onClick={()=>setShowRevModal(false)} className="btn-secondary flex-1">Cancelar</button>
+              <button type="button" onClick={handleSaveRevision} disabled={savingRev} className="btn-primary flex-1 flex items-center justify-center gap-2">
+                {savingRev ? <div className="spinner w-4 h-4"/> : <Save size={14}/>}Guardar revisión
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Acciones ── */}
       <div className="flex gap-3 pt-4 border-t flex-wrap">

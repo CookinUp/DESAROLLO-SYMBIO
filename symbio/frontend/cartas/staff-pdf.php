@@ -136,13 +136,24 @@ $complejidadLabel=$complejidadInfo['label'];
 $maxCubBase=$complejidadInfo['maxCub'];
 // Ajuste por productividad
 $ajusteProd=1.0;
-if($prodReal>0&&$prodPrevista>0){if($diffProd>20)$ajusteProd=1.20;elseif($diffProd>10)$ajusteProd=1.10;elseif($diffProd<-10)$ajusteProd=0.90;}
+// Solo ajustar al alza cuando productividad real supera la prevista
+if($prodReal>0&&$prodPrevista>0){if($diffProd>20)$ajusteProd=1.20;elseif($diffProd>10)$ajusteProd=1.10;}
 $maxCubAjustado=$maxCubBase*$ajusteProd;
 // Sugerencia de staff
 // Usar cubiertos totales del día (no por servicio) porque el mismo equipo cubre todos los servicios
 $cubiertosServicioCalc=(int)$e['cubiertos_previstos_dia'];
-$staffSugeridoCocina=$maxCubAjustado>0?ceil($cubiertosServicioCalc/$maxCubAjustado):0;
+// Staff operativo: cocineros necesarios trabajando cada día
+$staffOperativoCocina=$maxCubAjustado>0?ceil($cubiertosServicioCalc/$maxCubAjustado):0;
+// Factor de cobertura: plantilla necesaria para cubrir descansos/vacaciones
+$factorCobertura=$diasEfectivos>0?$diasAperturaAnio/$diasEfectivos:1;
+// Límite por ratio coste laboral ≤ 35% de facturación real
+$RATIO_MAX_LABORAL=0.35;
+$costeMedioPersonaDia=$staffTotal>0&&$costeTotalDia>0?$costeTotalDia/$staffTotal:0;
+$staffMaxPorRatio=$costeMedioPersonaDia>0&&$facRealDia>0?floor(($facRealDia*$RATIO_MAX_LABORAL)/$costeMedioPersonaDia):0;
+$staffOperativoFinal=$staffMaxPorRatio>0?min($staffOperativoCocina,$staffMaxPorRatio):$staffOperativoCocina;
+$staffSugeridoCocina=ceil($staffOperativoFinal*$factorCobertura);
 $staffSugeridoKP=max(1,ceil($staffSugeridoCocina*0.25));
+$ratioCosteLaboralReal=$facRealDia>0?($costeTotalDia/$facRealDia)*100:0;
 // Turno partido
 $turnosPartidosTotal=array_sum(array_column($detalle,'n_turnos_partidos'));
 // Dificultad desde fichas
@@ -249,11 +260,11 @@ tr:nth-child(even) td{background:#fafafa;}
   <!-- Recuadro sugerencia de staff -->
   <div style='background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:12px;margin-top:10px;'>
     <div style='font-size:10px;font-weight:700;color:#1e40af;margin-bottom:8px;'>💡 Sugerencia de staff según complejidad y productividad</div>
-    <div style='display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px;'>
+    <div style='display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:8px;'>
       <div style='background:#fff;border:1px solid #dbeafe;border-radius:6px;padding:8px;text-align:center;'>
         <div style='font-size:9px;color:#888;'>Complejidad</div>
         <div style='font-size:16px;font-weight:700;color:#1e40af;'>{$complejidadInfo['maxCub']} cub/coc.</div>
-        <div style='font-size:9px;color:#888;'>base por servicio</div>
+        <div style='font-size:9px;color:#888;'>base por día</div>
       </div>
       <div style='background:#fff;border:1px solid #dbeafe;border-radius:6px;padding:8px;text-align:center;'>
         <div style='font-size:9px;color:#888;'>Ajustado por prod.</div>
@@ -261,9 +272,19 @@ tr:nth-child(even) td{background:#fafafa;}
         <div style='font-size:9px;color:#888;'>".($ajusteProd!=1?"×".number_format($ajusteProd,2,',','.')." (prod.)":"sin ajuste")."</div>
       </div>
       <div style='background:#fff;border:1px solid #dbeafe;border-radius:6px;padding:8px;text-align:center;'>
-        <div style='font-size:9px;color:#888;'>Cocineros sugeridos</div>
+        <div style='font-size:9px;color:#888;'>Operativos/día (complejidad)</div>
+        <div style='font-size:16px;font-weight:700;color:#166534;'>{$staffOperativoCocina}</div>
+        <div style='font-size:9px;color:#888;'>".round($cubiertosServicioCalc)." cub ÷ ".number_format($maxCubAjustado,0,',','.')."</div>
+      </div>
+      <div style='background:".($staffMaxPorRatio>0&&$staffMaxPorRatio<$staffOperativoCocina?'#fffbeb':'#fff')."';border:1px solid ".($staffMaxPorRatio>0&&$staffMaxPorRatio<$staffOperativoCocina?'#fcd34d':'#dbeafe')."';border-radius:6px;padding:8px;text-align:center;'>
+        <div style='font-size:9px;color:#888;'>Límite ratio 35% fact.</div>
+        <div style='font-size:16px;font-weight:700;color:".($staffMaxPorRatio>0&&$staffMaxPorRatio<$staffOperativoCocina?'#b45309':'#166534')."';'>".($staffMaxPorRatio>0?$staffMaxPorRatio:'—')."</div>
+        <div style='font-size:9px;color:#888;'>".($ratioCosteLaboralReal>0?"actual: ".f1($ratioCosteLaboralReal)."%":"sin fact. real")."</div>
+      </div>
+      <div style='background:#fff;border:1px solid #dbeafe;border-radius:6px;padding:8px;text-align:center;'>
+        <div style='font-size:9px;color:#888;'>Plantilla sugerida</div>
         <div style='font-size:16px;font-weight:700;color:#166534;'>{$staffSugeridoCocina}</div>
-        <div style='font-size:9px;color:#888;'>".round($cubiertosServicioCalc)." cub/día ÷ ".number_format($maxCubAjustado,0,',','.')."</div>
+        <div style='font-size:9px;color:#888;'>×".number_format($factorCobertura,2,',','.')." cobertura descansos</div>
       </div>
       <div style='background:#fff;border:1px solid #dbeafe;border-radius:6px;padding:8px;text-align:center;'>
         <div style='font-size:9px;color:#888;'>Kitchen Porter sugeridos</div>
@@ -312,6 +333,25 @@ tr:nth-child(even) td{background:#fafafa;}
     </tr></thead>
     <tbody>{$detalleRows}</tbody>
   </table>
+  <!-- Resumen costes -->
+  <div style='display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;'>
+    <div style='background:#fdecea;border-radius:8px;padding:10px;text-align:center;'>
+      <div style='font-size:9px;color:#888;text-transform:uppercase;'>Coste total/mes</div>
+      <div style='font-size:16px;font-weight:700;color:#c0392b;margin-top:2px;'>".f2($costeTotalMes)." €</div>
+    </div>
+    <div style='background:#fff3e0;border-radius:8px;padding:10px;text-align:center;'>
+      <div style='font-size:9px;color:#888;text-transform:uppercase;'>Coste total/año</div>
+      <div style='font-size:16px;font-weight:700;color:#e67e22;margin-top:2px;'>".f2($costeTotalMes*12)." €</div>
+    </div>
+    <div style='background:#fffde7;border-radius:8px;padding:10px;text-align:center;'>
+      <div style='font-size:9px;color:#888;text-transform:uppercase;'>Coste laboral/día</div>
+      <div style='font-size:16px;font-weight:700;color:#f39c12;margin-top:2px;'>".f2($costeTotalDia)." €</div>
+    </div>
+    <div style='background:#eff6ff;border-radius:8px;padding:10px;text-align:center;'>
+      <div style='font-size:9px;color:#888;text-transform:uppercase;'>% s/facturación prevista</div>
+      <div style='font-size:16px;font-weight:700;color:#2980b9;margin-top:2px;'>".f1($ratioCostesLab)."%</div>
+    </div>
+  </div>
 </div>
 
 <div class='section'>
