@@ -16,9 +16,15 @@ if($method==='POST'){
     $body=getBody();
     $mesAnio=sanitize($body['mesAnio']??'');
     if(!$mesAnio||!preg_match('/^\d{4}-\d{2}$/',$mesAnio))Response::error('Mes requerido (YYYY-MM)',400);
-    $revIdEdit=(int)($body['id']??0); // ID para edición directa
+    $revIdEdit=(int)($body['id']??0);
     $fechaInicio=sanitize($body['fechaInicio']??'');
     $fechaFin=sanitize($body['fechaFin']??'');
+    // Datos del formulario de revisión (tienen prioridad sobre la estructura base)
+    $revDiasAperturaSemana=(int)($body['diasAperturaSemana']??0);
+    $revNServiciosDia=(int)($body['nServiciosDia']??0);
+    $revCubiertosPrevistosDia=(int)($body['cubiertosPrevistosDia']??0);
+    $revNivelComplejidad=(int)($body['nivelComplejidad']??0);
+    $revFacturacionPrevistaDia=(float)($body['facturacionPrevistaDia']??0);
 
     // Calcular días reales del período si se proporcionan fechas
     $diasPeriodo=0;
@@ -26,6 +32,8 @@ if($method==='POST'){
         $diff=round((strtotime($fechaFin)-strtotime($fechaInicio))/86400)+1;
         if($diff>0)$diasPeriodo=$diff;
     }
+
+    
 
     // Obtener estructura activa
     $estructura=Database::get('SELECT * FROM carta_staff_estructura WHERE carta_id=? ORDER BY id DESC LIMIT 1',[$cartaId]);
@@ -78,38 +86,44 @@ if($method==='POST'){
         $detalleDB=Database::all('SELECT * FROM carta_staff_detalle WHERE estructura_id=?',[$estructura['id']]);
         foreach($detalleDB as $d)$costeTotalMes+=(float)$d['coste_total_mes'];
     }
-    // Coste/día: si hay fechas reales del período, usar días reales; si no, usar días apertura anual
-    if($diasPeriodo>0){
-        // Coste mensual × (días período / 30.44 días/mes promedio)
-        $costeTotalDia=$diasPeriodo>0?($costeTotalMes*12)/365:0;
-        // Más preciso: coste proporcional al período real
-        $mesesPeriodo=$diasPeriodo/30.44;
-        $costeTotalDia=$mesesPeriodo>0?($costeTotalMes*$mesesPeriodo)/$diasPeriodo:0;
-    } else {
-        $costeTotalDia=$diasAperturaAnio>0?($costeTotalMes*12)/$diasAperturaAnio:0;
-    }
+    // Coste/día = coste mensual / 30.44 (días promedio por mes)
+    // Es el coste diario real independientemente del período
+    $costeTotalDia=$costeTotalMes/30.44;
     $costeLaboralCubierto=$cubiertosRealesDia>0?round($costeTotalDia/$cubiertosRealesDia,2):0;
     $ratioCostesLab=$facturacionRealDia>0?round(($costeTotalDia/$facturacionRealDia)*100,2):0;
 
-    // Sugerencia
+    // Sugerencia de staff
+    $cubiertosServicioCalc=$revCubiertosPrevistosDia>0?$revCubiertosPrevistosDia:(int)$e['cubiertos_previstos_dia'];
+    $facturacionPrevistaRef=$revFacturacionPrevistaDia>0?$revFacturacionPrevistaDia:(float)$e['facturacion_prevista_dia'];
+    $nivelComplejidadRef=$revNivelComplejidad>0?$revNivelComplejidad:(int)($e['nivel_complejidad']??1);
     $complejidadMap=['1'=>18,'2'=>25,'3'=>30,'4'=>18,'5'=>12];
-    $maxCubBase=$complejidadMap[$e['nivel_complejidad']??'1']??18;
-    $prodPrevista=$staffTotal>0?(float)$e['facturacion_prevista_dia']/$staffTotal:0;
-    $diffProd=$prodPrevista>0?(($prodReal/$prodPrevista)-1)*100:0;
+    $maxCubBase=$complejidadMap[(string)$nivelComplejidadRef]??18;
     $ajusteProd=1;
-    if($prodReal>0&&$prodPrevista>0){if($diffProd>20)$ajusteProd=1.20;elseif($diffProd>10)$ajusteProd=1.10;}
+    if($facturacionRealDia>0&&$facturacionPrevistaRef>0){
+        $diffFact=(($facturacionRealDia/$facturacionPrevistaRef)-1)*100;
+        if($diffFact>20)$ajusteProd=1.20;
+        elseif($diffFact>10)$ajusteProd=1.10;
+    }
     $maxCubAjustado=$maxCubBase*$ajusteProd;
-    $cubiertosServicioCalc=(int)$e['cubiertos_previstos_dia'];
-    $staffOperativo=$maxCubAjustado>0?ceil($cubiertosServicioCalc/$maxCubAjustado):0;
+    $staffOperativoComplejidad=$maxCubAjustado>0?ceil($cubiertosServicioCalc/$maxCubAjustado):0;
+    $RATIO_MAX_LABORAL=0.35;
+    $costeMedioPersonaDia=$staffTotal>0&&$costeTotalDia>0?$costeTotalDia/$staffTotal:0;
+    $staffMaxPorRatio=$costeMedioPersonaDia>0&&$facturacionRealDia>0?floor(($facturacionRealDia*$RATIO_MAX_LABORAL)/$costeMedioPersonaDia):0;
+    $staffOperativo=$staffMaxPorRatio>0?min($staffOperativoComplejidad,$staffMaxPorRatio):$staffOperativoComplejidad;
     $factorCobertura=$diasEfectivos>0?$diasAperturaAnio/$diasEfectivos:1;
     $staffSugeridoCocina=ceil($staffOperativo*$factorCobertura);
     $staffSugeridoKP=max(1,ceil($staffSugeridoCocina*0.25));
-
-    $facturacionSuperior=$facturacionRealDia>(float)$e['facturacion_prevista_dia'];
+    $staffSugeridoTotal=$staffSugeridoCocina+$staffSugeridoKP;
+    // Productividad prevista = facturación prevista / staff sugerido
+    $prodPrevista=$staffSugeridoTotal>0?$facturacionPrevistaRef/$staffSugeridoTotal:0;
+    $diffProd=$prodPrevista>0?(($prodReal/$prodPrevista)-1)*100:0;
+    // Recomendación con lógica correcta
+    $staffPorEncima=$staffCocinaReal>$staffSugeridoCocina;
+    $facturacionSuperior=$facturacionRealDia>$facturacionPrevistaRef;
     $recomendacion='MANTENER STAFF';
     if($prodReal>0&&$prodPrevista>0){
-        if($diffProd<-10)$recomendacion='AUMENTAR STAFF';
-        elseif($diffProd>15&&!$facturacionSuperior)$recomendacion='REDUCIR STAFF';
+        if($diffProd<-10){$recomendacion='AUMENTAR STAFF';}
+        elseif($diffProd>15&&$staffPorEncima&&!$facturacionSuperior){$recomendacion='REDUCIR STAFF';}
     }
 
     $email=trim(($user['firstName']??$user['first_name']??'').' '.($user['lastName']??$user['last_name']??''));
@@ -122,15 +136,14 @@ if($method==='POST'){
     if(!$existing){
         $existing=Database::get('SELECT id FROM carta_staff_revisiones WHERE carta_id=? AND mes_anio=?',[$cartaId,$mesAnio]);
     }
+    $detalleJson=$detalleBody?json_encode($detalleBody):null;
     if($existing){
-        $detalleJson=$detalleBody?json_encode($detalleBody):null;
-        Database::run('UPDATE carta_staff_revisiones SET estructura_id=?,cubiertos_reales_dia=?,facturacion_real_dia=?,staff_cocina_real=?,kp_real=?,productividad_real=?,coste_laboral_dia=?,coste_laboral_cubierto=?,ratio_costes_lab=?,staff_sugerido_cocina=?,staff_sugerido_kp=?,recomendacion=?,notas=?,fecha_inicio=?,fecha_fin=?,detalle_json=?,updated_at=NOW() WHERE id=?',
-            [$estructura['id'],$cubiertosRealesDia,$facturacionRealDia,$staffCocinaReal,$kpReal,$prodReal,round($costeTotalDia,2),$costeLaboralCubierto,$ratioCostesLab,$staffSugeridoCocina,$staffSugeridoKP,$recomendacion,$notas,$fechaInicio,$fechaFin,$detalleJson,$existing['id']]);
+        Database::run('UPDATE carta_staff_revisiones SET estructura_id=?,cubiertos_reales_dia=?,facturacion_real_dia=?,staff_cocina_real=?,kp_real=?,productividad_real=?,coste_laboral_dia=?,coste_laboral_cubierto=?,ratio_costes_lab=?,staff_sugerido_cocina=?,staff_sugerido_kp=?,recomendacion=?,notas=?,fecha_inicio=?,fecha_fin=?,detalle_json=?,dias_apertura_semana=?,n_servicios_dia=?,cubiertos_previstos_dia_config=?,nivel_complejidad=?,facturacion_prevista_dia_config=?,updated_at=NOW() WHERE id=?',
+            [$estructura['id'],$cubiertosRealesDia,$facturacionRealDia,$staffCocinaReal,$kpReal,$prodReal,round($costeTotalDia,2),$costeLaboralCubierto,$ratioCostesLab,$staffSugeridoCocina,$staffSugeridoKP,$recomendacion,$notas,$fechaInicio,$fechaFin,$detalleJson,$revDiasAperturaSemana,$revNServiciosDia,$revCubiertosPrevistosDia,$revNivelComplejidad,$revFacturacionPrevistaDia,$existing['id']]);
         $revId=$existing['id'];
     } else {
-        $detalleJson=$detalleBody?json_encode($detalleBody):null;
-        Database::run('INSERT INTO carta_staff_revisiones (carta_id,estructura_id,client_id,mes_anio,cubiertos_reales_dia,facturacion_real_dia,staff_cocina_real,kp_real,productividad_real,coste_laboral_dia,coste_laboral_cubierto,ratio_costes_lab,staff_sugerido_cocina,staff_sugerido_kp,recomendacion,notas,fecha_inicio,fecha_fin,detalle_json,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-            [$cartaId,$estructura['id'],$clientId,$mesAnio,$cubiertosRealesDia,$facturacionRealDia,$staffCocinaReal,$kpReal,$prodReal,round($costeTotalDia,2),$costeLaboralCubierto,$ratioCostesLab,$staffSugeridoCocina,$staffSugeridoKP,$recomendacion,$notas,$fechaInicio,$fechaFin,$detalleJson,$email]);
+        Database::run('INSERT INTO carta_staff_revisiones (carta_id,estructura_id,client_id,mes_anio,cubiertos_reales_dia,facturacion_real_dia,staff_cocina_real,kp_real,productividad_real,coste_laboral_dia,coste_laboral_cubierto,ratio_costes_lab,staff_sugerido_cocina,staff_sugerido_kp,recomendacion,notas,fecha_inicio,fecha_fin,detalle_json,dias_apertura_semana,n_servicios_dia,cubiertos_previstos_dia_config,nivel_complejidad,facturacion_prevista_dia_config,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$cartaId,$estructura['id'],$clientId,$mesAnio,$cubiertosRealesDia,$facturacionRealDia,$staffCocinaReal,$kpReal,$prodReal,round($costeTotalDia,2),$costeLaboralCubierto,$ratioCostesLab,$staffSugeridoCocina,$staffSugeridoKP,$recomendacion,$notas,$fechaInicio,$fechaFin,$detalleJson,$revDiasAperturaSemana,$revNServiciosDia,$revCubiertosPrevistosDia,$revNivelComplejidad,$revFacturacionPrevistaDia,$email]);
         $revId=(int)Database::lastInsertId();
     }
     $rev=Database::get('SELECT * FROM carta_staff_revisiones WHERE id=?',[$revId]);

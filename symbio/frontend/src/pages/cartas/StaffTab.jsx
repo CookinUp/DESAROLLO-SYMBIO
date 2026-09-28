@@ -80,7 +80,12 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
     facturacionRealDia: '',
     staffCocinaReal: '',
     kpReal: '',
-    notas: ''
+    notas: '',
+    diasAperturaSemana: '',
+    nServiciosDia: '',
+    cubiertosPrevistosDia: '',
+    nivelComplejidad: '',
+    facturacionPrevistaDia: ''
   })
   // Posiciones editables en revisión
   const [revDetalle, setRevDetalle] = useState([])
@@ -232,14 +237,7 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
     const facturacionSuperior = facturacionReal > facturacionPrevista
 
     if (prodReal > 0 && prodPrevista > 0) {
-      if (diffProd < -10) {
-        // Productividad real muy inferior a prevista → necesitamos más staff
-        recomendacion = 'AUMENTAR STAFF'; recColor = 'text-red-700 bg-red-50'; RecIcon = TrendingDown
-      } else if (diffProd > 15 && !facturacionSuperior) {
-        // Productividad superior pero facturación real NO supera la prevista → podría reducirse staff
-        recomendacion = 'REDUCIR STAFF'; recColor = 'text-blue-700 bg-blue-50'; RecIcon = TrendingUp
-      }
-      // Si facturación real > prevista, el equipo trabaja más de lo esperado → MANTENER STAFF
+      
     } else if (ratioReal > 0 && parseFloat(cfg.ratioStaffCubiertos) > 0) {
       if (ratioReal > parseFloat(cfg.ratioStaffCubiertos) * 1.15) { recomendacion = 'AUMENTAR STAFF'; recColor = 'text-red-700 bg-red-50'; RecIcon = TrendingDown }
       else if (ratioReal < parseFloat(cfg.ratioStaffCubiertos) * 0.85 && !facturacionSuperior) { recomendacion = 'REDUCIR STAFF'; recColor = 'text-blue-700 bg-blue-50'; RecIcon = TrendingUp }
@@ -360,14 +358,37 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
     const primerDia = mesAnio + '-01'
     const ultimoDia = new Date(now.getFullYear(), now.getMonth()+1, 0).toISOString().slice(0,10)
     setRevEditId(null)
-    setRevForm({ mesAnio, fechaInicio: primerDia, fechaFin: ultimoDia, cubiertosRealesDia: cfg.cubiertosPrevistosDia, facturacionRealDia: cfg.facturacionRealDia, staffCocinaReal: calcs.staffCocina, kpReal: calcs.kp, notas: '' })
+    setRevForm({
+      mesAnio, fechaInicio: primerDia, fechaFin: ultimoDia,
+      cubiertosRealesDia: '', facturacionRealDia: '',
+      staffCocinaReal: '', kpReal: '', notas: '',
+      diasAperturaSemana: cfg.diasAperturaSemana,
+      nServiciosDia: cfg.nServiciosDia,
+      cubiertosPrevistosDia: cfg.cubiertosPrevistosDia,
+      nivelComplejidad: cfg.nivelComplejidad,
+      facturacionPrevistaDia: cfg.facturacionPrevistaDia
+    })
     setRevDetalle(detalle.map(d => ({ ...d })))
     setShowRevModal(true)
   }
 
   const openEditRevModal = async (rv) => {
     setRevEditId(rv.id)
-    setRevForm({ mesAnio: rv.mes_anio, fechaInicio: rv.fecha_inicio || rv.mes_anio+'-01', fechaFin: rv.fecha_fin || '', cubiertosRealesDia: rv.cubiertos_reales_dia, facturacionRealDia: rv.facturacion_real_dia, staffCocinaReal: rv.staff_cocina_real, kpReal: rv.kp_real, notas: rv.notas || '' })
+    setRevForm({
+      mesAnio: rv.mes_anio,
+      fechaInicio: rv.fecha_inicio || rv.mes_anio+'-01',
+      fechaFin: rv.fecha_fin || '',
+      cubiertosRealesDia: rv.cubiertos_reales_dia,
+      facturacionRealDia: rv.facturacion_real_dia,
+      staffCocinaReal: rv.staff_cocina_real,
+      kpReal: rv.kp_real,
+      notas: rv.notas || '',
+      diasAperturaSemana: rv.dias_apertura_semana || '',
+      nServiciosDia: rv.n_servicios_dia || '',
+      cubiertosPrevistosDia: rv.cubiertos_previstos_dia_config || '',
+      nivelComplejidad: rv.nivel_complejidad || '',
+      facturacionPrevistaDia: rv.facturacion_prevista_dia_config || ''
+    })
     // Cargar el detalle guardado en la revisión (si existe), si no usar el del tab como base
     if (rv.detalle_json) {
       try {
@@ -398,6 +419,11 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
         staffCocinaReal: staffCocinaCalc || parseInt(revForm.staffCocinaReal) || 0,
         kpReal: kpCalc || parseInt(revForm.kpReal) || 0,
         notas: revForm.notas,
+        diasAperturaSemana: parseInt(revForm.diasAperturaSemana) || 0,
+        nServiciosDia: parseInt(revForm.nServiciosDia) || 0,
+        cubiertosPrevistosDia: parseInt(revForm.cubiertosPrevistosDia) || 0,
+        nivelComplejidad: parseInt(revForm.nivelComplejidad) || 1,
+        facturacionPrevistaDia: parseFloat(revForm.facturacionPrevistaDia) || 0,
         detalle: revDetalle.map(d => ({ posicionNombre: d.posicionNombre || d.posicion_name, cantidad: parseInt(d.cantidad)||0, salarioBrutoMes: parseFloat(d.salarioBrutoMes||d.salario_bruto_mes)||0, porcentajeCostesLaborales: parseFloat(d.porcentajeCostesLaborales||d.porcentaje_costes_laborales)||30 }))
       })
       setRevisiones(prev => {
@@ -799,16 +825,8 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
                     <td className="text-center">{rv.kp_real}</td>
                     <td className="text-right">{parseFloat(rv.productividad_real).toFixed(0)} €/p</td>
                     <td className="text-right">{parseFloat(rv.coste_laboral_dia).toFixed(0)} €</td>
-                    <td className="text-center">
-                      <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${rv.recomendacion==='MANTENER STAFF'?'bg-green-100 text-green-700':rv.recomendacion==='AUMENTAR STAFF'?'bg-red-100 text-red-700':'bg-blue-100 text-blue-700'}`}>{rv.recomendacion}</span>
-                    </td>
-                    <td className="text-center">
-                      <div className="flex items-center justify-center gap-1">
-                        <button type="button" onClick={() => openEditRevModal(rv)} className="text-blue-400 hover:text-blue-600 p-1" title="Editar"><Pencil size={12}/></button>
-                        <button type="button" onClick={() => handleRevPDF(rv)} className="text-gray-400 hover:text-gray-600 p-1" title="PDF"><FileDown size={12}/></button>
-                        <button type="button" onClick={() => handleDeleteRevision(rv.id)} className="text-red-400 hover:text-red-600 p-1" title="Eliminar"><Trash2 size={12}/></button>
-                      </div>
-                    </td>
+                    
+                        
                   </tr>
                 ))}
               </tbody>
@@ -819,8 +837,8 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
 
       {/* Modal nueva revisión */}
       {showRevModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-symbio-lg w-full max-w-2xl p-6 my-4">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-start sm:items-center justify-center p-4 overflow-y-auto pt-6">
+          <div className="bg-white rounded-2xl shadow-symbio-lg w-full max-w-4xl p-6 my-4">
             <h3 className="font-bold text-base mb-4 flex items-center gap-2"><History size={16} className="text-symbio-red"/>{revEditId ? 'Editar revisión' : 'Nueva revisión'} de staff</h3>
             <div className="space-y-4">
               {/* Datos generales */}
@@ -852,6 +870,18 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
                 <div>
                   <label className="label text-xs">Facturación real/día (€)</label>
                   <input type="number" step="0.01" value={revForm.facturacionRealDia} onChange={e=>setRevForm(p=>({...p,facturacionRealDia:e.target.value}))} className="input-field text-sm" />
+                </div>
+              </div>
+
+              {/* Configuración del servicio en este período */}
+              <div className="bg-blue-50 rounded-lg p-3 border border-blue-200">
+                <p className="label text-xs mb-2 flex items-center gap-1 text-blue-700 font-semibold">⚙️ Configuración del servicio en este período</p>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  <div><label className="label text-xs">Días apertura/sem.</label><input type="number" min="1" max="7" value={revForm.diasAperturaSemana} onChange={e=>setRevForm(p=>({...p,diasAperturaSemana:e.target.value}))} className="input-field text-xs py-1" /></div>
+                  <div><label className="label text-xs">Servicios/día</label><input type="number" min="1" max="4" value={revForm.nServiciosDia} onChange={e=>setRevForm(p=>({...p,nServiciosDia:e.target.value}))} className="input-field text-xs py-1" /></div>
+                  <div><label className="label text-xs">Cubiertos previstos/día</label><input type="number" value={revForm.cubiertosPrevistosDia} onChange={e=>setRevForm(p=>({...p,cubiertosPrevistosDia:e.target.value}))} className="input-field text-xs py-1" /></div>
+                  <div><label className="label text-xs">Complejidad (1-5)</label><input type="number" min="1" max="5" value={revForm.nivelComplejidad} onChange={e=>setRevForm(p=>({...p,nivelComplejidad:e.target.value}))} className="input-field text-xs py-1" /></div>
+                  <div><label className="label text-xs">Fact. prevista/día (€)</label><input type="number" step="0.01" value={revForm.facturacionPrevistaDia} onChange={e=>setRevForm(p=>({...p,facturacionPrevistaDia:e.target.value}))} className="input-field text-xs py-1" /></div>
                 </div>
               </div>
 
