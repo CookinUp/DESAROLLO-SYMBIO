@@ -825,8 +825,16 @@ export default function StaffTab({ cartaId, lastRevision, cartaDetail }) {
                     <td className="text-center">{rv.kp_real}</td>
                     <td className="text-right">{parseFloat(rv.productividad_real).toFixed(0)} €/p</td>
                     <td className="text-right">{parseFloat(rv.coste_laboral_dia).toFixed(0)} €</td>
-                    
-                        
+                    <td className="text-center">
+                      <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${(rv.recomendacion||'MANTENER STAFF')==='MANTENER STAFF'?'bg-green-100 text-green-700':(rv.recomendacion||'MANTENER STAFF')==='AUMENTAR STAFF'?'bg-red-100 text-red-700':'bg-blue-100 text-blue-700'}`}>{rv.recomendacion||'MANTENER STAFF'}</span>
+                    </td>
+                    <td className="text-center">
+                      <div className="flex items-center justify-center gap-1">
+                        <button type="button" onClick={() => openEditRevModal(rv)} className="text-blue-400 hover:text-blue-600 p-1" title="Editar"><Pencil size={12}/></button>
+                        <button type="button" onClick={() => handleRevPDF(rv)} className="text-gray-400 hover:text-gray-600 p-1" title="PDF"><FileDown size={12}/></button>
+                        <button type="button" onClick={() => handleDeleteRevision(rv.id)} className="text-red-400 hover:text-red-600 p-1" title="Eliminar"><Trash2 size={12}/></button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
