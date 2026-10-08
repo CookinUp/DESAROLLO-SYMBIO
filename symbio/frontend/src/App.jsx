@@ -39,6 +39,8 @@ import SuperAdminInformeClientes from './pages/superadmin/SuperAdminInformeClien
 import SuperAdminDashboard from './pages/superadmin/SuperAdminDashboard'
 import SuperAdminLicenses from './pages/superadmin/SuperAdminLicenses'
 import SuperAdminUsers from './pages/superadmin/SuperAdminUsers'
+import SuperAdminGastos from './pages/superadmin/SuperAdminGastos'
+import SuperAdminBalance from './pages/superadmin/SuperAdminBalance'
 
 function PrivateRoute({ children, roles }) {
   const { user, isAuthenticated, isLoading } = useAuthStore()
@@ -102,6 +104,8 @@ export default function App() {
         <Route path="billing" element={<SuperAdminBilling />} />
         <Route path="empresa" element={<SuperAdminEmpresa />} />
         <Route path="informe-clientes" element={<SuperAdminInformeClientes />} />
+        <Route path="gastos" element={<SuperAdminGastos />} />
+        <Route path="balance" element={<SuperAdminBalance />} />
       </Route>
       <Route path="/dashboard" element={<PrivateRoute roles={["admin","chef","staff"]}><DashboardLayout /></PrivateRoute>}>
         <Route index element={<HomePage />} />

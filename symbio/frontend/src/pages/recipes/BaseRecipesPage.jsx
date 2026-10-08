@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
-import { Plus, Search, Edit2, Trash2, X, BookOpen, ChevronLeft, ChevronRight, Calculator, Package, FileText } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Plus, Search, Edit2, Trash2, X, BookOpen, ChevronLeft, ChevronRight, Calculator, Package, FileText, ExternalLink } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
@@ -13,6 +14,40 @@ import ObtenerRecetaMenu from '../../components/shared/ObtenerRecetaMenu'
 const NON_FOOD_FAMILIES = [44, 45, 46, 47]
 const fmt2 = (v) => v > 0 ? `${parseFloat(v).toFixed(2)} €` : '—'
 const fmtQty = (v, u) => v > 0 ? `${parseFloat(v).toFixed(3)} ${u || ''}` : '—'
+
+function FichasQueUsanReceta({ recipeId, fichas, setFichas, loading, setLoading }) {
+  const navigate = useNavigate()
+  useEffect(() => {
+    if (!recipeId) return
+    setLoading(true)
+    api.get(`/fichas/by-base-recipe?base_recipe_id=${recipeId}`)
+      .then(r => setFichas(r.data?.fichas || []))
+      .catch(() => setFichas([]))
+      .finally(() => setLoading(false))
+  }, [recipeId])
+  if (loading) return <div className="flex justify-center py-8"><div className="spinner w-8 h-8"/></div>
+  if (fichas.length === 0) return (
+    <div className="text-center py-10 text-gray-400">
+      <ExternalLink size={32} className="mx-auto mb-2 opacity-30"/>
+      <p className="text-sm">Esta receta no está incluida en ninguna ficha técnica</p>
+    </div>
+  )
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-gray-500 mb-3">Fichas técnicas que incluyen esta receta base:</p>
+      {fichas.map(f => (
+        <button key={f.id} onClick={() => navigate(`/dashboard/fichas-tecnicas?openId=${f.id}`)}
+          className="w-full flex items-center justify-between bg-symbio-beige hover:bg-symbio-beige-dark border border-symbio-beige-dark rounded-xl px-4 py-3 transition-colors text-left">
+          <div>
+            <div className="font-semibold text-symbio-black text-sm">{f.name}</div>
+            {f.family && <div className="text-xs text-gray-500 mt-0.5">📁 {f.family}</div>}
+          </div>
+          <ExternalLink size={14} className="text-symbio-red flex-shrink-0" />
+        </button>
+      ))}
+    </div>
+  )
+}
 
 export default function BaseRecipesPage() {
   const { user } = useAuthStore()
@@ -30,6 +65,8 @@ export default function BaseRecipesPage() {
   const [appccCount, setAppccCount] = useState(0)
   const [recipeAllergens, setRecipeAllergens] = useState([])
   const [saving, setSaving] = useState(false)
+  const [fichasQueUsan, setFichasQueUsan] = useState([])
+  const [loadingFichas, setLoadingFichas] = useState(false)
   const [calculating, setCalculating] = useState(false)
   const [calcResult, setCalcResult] = useState(null)
   const limit = 25
@@ -69,15 +106,49 @@ export default function BaseRecipesPage() {
 
   const openCreate = () => {
     reset({ portions: 1, wastePercent: 0, yieldUnit: 'kg', nonFoodCost: 0 })
-    setIngredients([]); setAppcc([]); setRecipeAllergens([]); setCalcResult(null); setActiveTab('datos'); setModal('create')
+    setIngredients([]); setAppcc([]); setRecipeAllergens([]); setCalcResult(null); setFichasQueUsan([]); setActiveTab('datos'); setModal('create')
+  }
+
+  // Abrir receta base directamente si viene ?openId=
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const openId = params.get('openId')
+    if (openId) {
+      api.get(`/base-recipes/${openId}`).then(r => {
+        const recipe = r.data?.recipe
+        if (recipe) openEdit(recipe)
+      }).catch(() => {})
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+  }, [])
+
+  const handleCreateProduct = (name) => {
+    window.location.href = `/dashboard/products?createName=${encodeURIComponent(name)}`
   }
 
   const openEdit = async (r) => {
-    setActiveTab('datos'); setCalcResult(null); setIngredients([]); setAppcc([]); setRecipeAllergens([]); setAppccCount(0)
+    // Abrir modal inmediatamente con datos básicos de la card
+    setActiveTab('datos'); setCalcResult(null)
+    setIngredients([]); setAppcc([]); setRecipeAllergens([]); setAppccCount(0); setFichasQueUsan([])
+    // Reset con datos básicos de la card para mostrar algo mientras carga
+    reset({
+      name: r.name || '',
+      familyId: r.family_id || '',
+      partidaId: r.partida_id || '',
+      yieldQuantity: r.net_quantity || '',
+      yieldUnit: r.net_unit || 'kg',
+      portions: r.portions || 1,
+      wastePercent: r.waste_percent || r.weighted_waste || 0,
+      description: '', procedureText: '', nonFoodCost: 0, notes: '', ingredientsText: ''
+    })
     setModal(r)
+    const currentId = r.id
     try {
       const res = await api.get(`/base-recipes/${r.id}`)
+      // Verificar que el usuario no abrió otra receta mientras cargaba
       const recipe = res.data.recipe || r
+      // Solo aplicar reset si sigue siendo la misma receta abierta
+      if (recipe && recipe.id === currentId) {
       reset({
         name: recipe.name || r.name || '',
         familyId: recipe.family_id || r.family_id || '',
@@ -90,23 +161,17 @@ export default function BaseRecipesPage() {
         wastePercent: recipe.waste_percent || recipe.weighted_waste || r.waste_percent || 0,
         nonFoodCost: recipe.non_food_cost || 0,
         notes: recipe.notes || '',
-        ingredientsText: recipe.ingredients_text || ''
+        ingredientsText: recipe.ingredients_text || '',
+        fechaCreacion: recipe.fecha_creacion || new Date().toISOString().slice(0,10)
       })
-      // Load products to detect NF type
-      const prodList = products.length > 0 ? products : (metaR?.data?.products || [])
+      } // fin if recipe.id === currentId
+      // Mapear ingredientes directamente desde la API
       setIngredients((res.data.ingredients || []).map(i => {
-        const prod = prodList.find(p => p.id === parseInt(i.product_id))
+        // Usar precio actual del producto/subreceta si está disponible en products state
+        const prod = products.find(p => p.id === parseInt(i.product_id))
         const isNF = prod && NON_FOOD_FAMILIES.includes(parseInt(prod.family_legacy_id))
-        // Usar precio actual del producto/subreceta en lugar del guardado en BD
-        let currentUnitCost = parseFloat(i.unit_price || i.unit_cost || 0)
-        if (i.sub_recipe_id) {
-          // Subreceta: buscar net_cost_per_unit actualizado
-          const subR = (metaR?.data?.sub_recipes || []).find(sr => sr.id === parseInt(i.sub_recipe_id))
-          if (subR?.net_cost_per_unit) currentUnitCost = parseFloat(subR.net_cost_per_unit)
-        } else if (prod?.real_unit_cost) {
-          // Producto: usar precio actual
-          currentUnitCost = parseFloat(prod.real_unit_cost)
-        }
+        let unitCost = parseFloat(i.unit_price || i.unit_cost || 0)
+        if (prod?.real_unit_cost) unitCost = parseFloat(prod.real_unit_cost)
         const qty = parseFloat(i.quantity || 0)
         const waste = parseFloat(i.waste_percent || 0)
         const gross = waste > 0 ? qty / (1 - waste / 100) : qty
@@ -114,8 +179,8 @@ export default function BaseRecipesPage() {
           _type: i.sub_recipe_id ? 'subrecipe' : (isNF ? 'nonfood' : 'product'),
           productId: i.product_id || '', subRecipeId: i.sub_recipe_id || '',
           quantity: i.quantity || 0, unit: i.unit || '',
-          wastePercent: i.waste_percent || 0, unitCost: currentUnitCost,
-          cost: parseFloat((gross * currentUnitCost).toFixed(4)), ingredientName: i.ingredient_name || ''
+          wastePercent: i.waste_percent || 0, unitCost: unitCost,
+          cost: parseFloat((gross * unitCost).toFixed(4)), ingredientName: i.ingredient_name || ''
         }
       }))
       setAppcc((res.data.appcc || []).map(a => ({
@@ -125,14 +190,10 @@ export default function BaseRecipesPage() {
       await loadAllergens(r.id)
       // Load APPCC count from new table
       try { const ac = await api.get(`/appcc?type=recipe&id=${r.id}`); setAppccCount((ac.data?.fases||ac.data?.data?.fases||[]).length) } catch {}
-    } catch {
-      reset({
-        name: r.name || '', familyId: r.family_id || '', partidaId: r.partida_id || '',
-        description: '', procedureText: r.elaboration || '',
-        yieldQuantity: r.net_quantity || '', yieldUnit: r.net_unit || 'kg',
-        portions: r.portions || 1, wastePercent: r.waste_percent || r.weighted_waste || 0,
-        nonFoodCost: 0, notes: ''
-      })
+    } catch (err) {
+      // En caso de error, mantener los datos básicos del reset inicial
+      // No sobreescribir con campos vacíos
+      console.error('Error cargando receta:', err)
     }
   }
 
@@ -151,7 +212,8 @@ export default function BaseRecipesPage() {
         wastePercent: parseFloat(data.wastePercent) || 0,
         notes: data.notes || '',
         ingredientsText: data.ingredientsText || '',
-        ingredients: ingredients.map((i, idx) => ({
+        fechaCreacion: data.fechaCreacion || new Date().toISOString().slice(0,10),
+        ingredients: ingredients.filter(i => i.productId || i.subRecipeId).map((i, idx) => ({
           productId: i.productId || null,
           subRecipeId: i.subRecipeId || null,
           quantity: parseFloat(i.quantity) || 0,
@@ -336,6 +398,7 @@ export default function BaseRecipesPage() {
     { id: 'escandallo', label: `Escandallo (${ingredients.length})` },
     { id: 'appcc', label: `APPCC (${appccCount})` },
     { id: 'alergenos', label: `Alérgenos (${recipeAllergens.length})` },
+    ...(modal && modal !== 'create' ? [{ id: 'fichas', label: `Fichas Técnicas (${fichasQueUsan.length})` }] : []),
   ]
 
   return (
@@ -349,27 +412,39 @@ export default function BaseRecipesPage() {
       {loading ? <div className="flex justify-center py-12"><div className="spinner w-10 h-10" /></div> : recipes.length === 0 ? (
         <div className="card text-center py-16"><BookOpen size={48} className="mx-auto text-gray-200 mb-4" /><p className="text-gray-500 font-medium">No hay recetas base todavía</p>{canEdit && <button onClick={openCreate} className="btn-primary btn-sm mt-4 inline-flex"><Plus size={14} />Crear receta</button>}</div>
       ) : (
-        <div className="table-container"><table className="table">
-          <thead><tr><th>Nombre</th><th>Familia</th><th>Partida</th><th>Rendimiento</th><th>Raciones</th><th>Coste total</th><th>Coste/ud</th><th>Acciones</th></tr></thead>
-          <tbody>{recipes.map(r => (
-            <tr key={r.id}>
-              <td className="font-medium">{r.name}{(r.is_converted_to_product || r.is_product) ? <span className="ml-2 badge-blue text-xs">→ Ingrediente</span> : null}</td>
-              <td className="text-gray-500 text-xs">{r.family_name || '—'}</td>
-              <td className="text-gray-500 text-xs">{r.partida_name || '—'}</td>
-              <td className="text-sm">{fmtQty(r.net_quantity, r.net_unit)}</td>
-              <td className="text-center">{r.portions || 1}</td>
-              <td className="font-semibold text-sm">{fmt2(r.total_cost)}</td>
-              <td className="font-semibold text-sm text-green-700">{fmt2(r.net_cost_per_unit)}</td>
-              <td>
-                <div className="flex gap-1">
-                  <button onClick={() => openEdit(r)} className="btn-outline btn-sm"><Edit2 size={14} /></button>
-                  <ObtenerRecetaMenu onExport={(mode, fontSize) => exportPdf(r.id, mode, fontSize)} type="recipe" />
-                  {isAdmin && <button onClick={() => deleteRecipe(r.id)} className="btn-danger btn-sm"><Trash2 size={14} /></button>}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {recipes.map(r => (
+            <div key={r.id} className="card hover:shadow-symbio-lg transition-shadow">
+              <div className="mb-3">
+                <p className="font-bold text-symbio-black">{r.name}</p>
+                <div className="flex items-center gap-2 mt-1 flex-wrap">
+                  {r.family_name && <span className="text-xs text-gray-400">📁 {r.family_name}</span>}
+                  {r.partida_name && <span className="text-xs text-gray-400">🍳 {r.partida_name}</span>}
+                  {(r.is_converted_to_product || r.is_product) && <span className="badge-blue text-xs">→ Ingrediente</span>}
                 </div>
-              </td>
-            </tr>
-          ))}</tbody>
-        </table></div>
+              </div>
+              <div className="grid grid-cols-3 gap-2 mb-3">
+                <div className="bg-symbio-beige rounded-lg p-2 text-center">
+                  <div className="text-xs text-gray-400">Rendimiento</div>
+                  <div className="text-xs font-semibold text-symbio-black">{r.net_quantity ? fmtQty(r.net_quantity, r.net_unit) : '—'}</div>
+                </div>
+                <div className="bg-symbio-beige rounded-lg p-2 text-center">
+                  <div className="text-xs text-gray-400">Ingredientes</div>
+                  <div className="text-xs font-semibold text-symbio-black">{r.ingredient_count || 0}</div>
+                </div>
+                <div className="bg-symbio-beige rounded-lg p-2 text-center">
+                  <div className="text-xs text-gray-400">Coste/ud</div>
+                  <div className="text-xs font-bold text-green-700">{r.net_cost_per_unit ? fmt2(r.net_cost_per_unit) : '—'}</div>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button onClick={() => openEdit(r)} className="btn-outline btn-sm flex-1"><Edit2 size={13} />Editar</button>
+                <ObtenerRecetaMenu onExport={(mode, fontSize) => exportPdf(r.id, mode, fontSize)} type="recipe" />
+                {isAdmin && <button onClick={() => deleteRecipe(r.id)} className="btn-danger btn-sm"><Trash2 size={13} /></button>}
+              </div>
+            </div>
+          ))}
+        </div>
       )}
 
       {/* Modal editar/crear receta base */}
@@ -428,6 +503,10 @@ export default function BaseRecipesPage() {
                         <option value="">Sin partida</option>
                         {meta.partidas.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                       </select>
+                    </div>
+                    <div>
+                      <label className="label">Fecha de creación</label>
+                      <input type="date" {...register('fechaCreacion')} className="input-field" />
                     </div>
                     <div>
                       <label className="label">Cantidad neta obtenida</label>
@@ -526,9 +605,9 @@ export default function BaseRecipesPage() {
                                   {ing._type === 'subrecipe' ? (
                                     <ProductSearch products={(meta.sub_recipes||[]).map(r=>({id:r.id,name:r.name,unit:r.net_unit,real_unit_cost:r.net_cost_per_unit}))} value={ing.subRecipeId} onChange={id=>updateIngredient(idx,'subRecipeId',id)} placeholder="Buscar subreceta..." />
                                   ) : ing._type === 'nonfood' ? (
-                                    <ProductSearch products={products.filter(p=>NON_FOOD_FAMILIES.includes(parseInt(p.family_legacy_id)))} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Buscar NF..." />
+                                    <ProductSearch products={products.filter(p=>NON_FOOD_FAMILIES.includes(parseInt(p.family_legacy_id)))} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Buscar NF..." onCreateProduct={handleCreateProduct} onRemove={() => setIngredients(prev => prev.filter((_, i) => i !== idx))} />
                                   ) : (
-                                    <ProductSearch products={products} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Buscar producto..." />
+                                    <ProductSearch products={products} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Buscar producto..." onCreateProduct={handleCreateProduct} onRemove={() => setIngredients(prev => prev.filter((_, i) => i !== idx))} />
                                   )}
                                 </td>
                                 <td><input type="number" step="0.001" value={ing.quantity} onChange={e=>updateIngredient(idx,'quantity',e.target.value)} className="input-field text-sm py-1.5 text-right w-full" /></td>
@@ -552,7 +631,7 @@ export default function BaseRecipesPage() {
                                 {canEdit && <button type="button" onClick={()=>removeIngredient(idx)} className="text-red-400 hover:text-red-600 p-0.5"><X size={13} /></button>}
                               </div>
                               <div className="w-full" style={{fontSize:'11px','--ps-truncate':'normal'}}>
-                                {ing._type === 'subrecipe' ? <ProductSearch products={(meta.sub_recipes||[]).map(r=>({id:r.id,name:r.name,unit:r.net_unit,real_unit_cost:r.net_cost_per_unit}))} value={ing.subRecipeId} onChange={id=>updateIngredient(idx,'subRecipeId',id)} placeholder="Buscar subreceta..." /> : ing._type === 'nonfood' ? <ProductSearch products={products.filter(p=>NON_FOOD_FAMILIES.includes(parseInt(p.family_legacy_id)))} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Buscar Non-Food..." /> : <ProductSearch products={products} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Buscar producto..." />}
+                                {ing._type === 'subrecipe' ? <ProductSearch products={(meta.sub_recipes||[]).map(r=>({id:r.id,name:r.name,unit:r.net_unit,real_unit_cost:r.net_cost_per_unit}))} value={ing.subRecipeId} onChange={id=>updateIngredient(idx,'subRecipeId',id)} placeholder="Buscar subreceta..." /> : ing._type === 'nonfood' ? <ProductSearch products={products.filter(p=>NON_FOOD_FAMILIES.includes(parseInt(p.family_legacy_id)))} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Buscar Non-Food..." onCreateProduct={handleCreateProduct} onRemove={() => setIngredients(prev => prev.filter((_, i) => i !== idx))} /> : <ProductSearch products={products} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Buscar producto..." onCreateProduct={handleCreateProduct} onRemove={() => setIngredients(prev => prev.filter((_, i) => i !== idx))} />}
                               </div>
                             </div>
                             <div className="flex gap-1 items-end w-full">
@@ -590,6 +669,15 @@ export default function BaseRecipesPage() {
               )}
 
               {/* TAB: APPCC */}
+              {activeTab === 'fichas' && modal && modal !== 'create' && (
+                <FichasQueUsanReceta
+                  recipeId={modal.id}
+                  fichas={fichasQueUsan}
+                  setFichas={setFichasQueUsan}
+                  loading={loadingFichas}
+                  setLoading={setLoadingFichas}
+                />
+              )}
               {activeTab === 'appcc' && modal && modal !== 'create' && modal.id && (
                 <APPCCTab
                   entityId={modal.id}

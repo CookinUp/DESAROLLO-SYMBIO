@@ -13,7 +13,7 @@ if($method==='PUT'){
     $isPerpetual=!empty($body['isPerpetual'])&&$body['isPerpetual']!=='false';
     if($isPerpetual){Database::run('UPDATE licenses SET current_period_end=NULL WHERE id=?',[$id]);}elseif($currentPeriodEnd){Database::run('UPDATE licenses SET current_period_end=? WHERE id=?',[$currentPeriodEnd,$id]);}
     // Límite de restaurantes (para plan premium escalonado)
-    if(isset($body['maxRestaurants'])){$maxR=(int)$body['maxRestaurants'];Database::run('UPDATE licenses SET max_restaurants=? WHERE id=?',[$maxR,$id]);}
+    if(isset($body['maxRestaurants'])&&$body['maxRestaurants']!==''){$maxR=(int)$body['maxRestaurants'];if($maxR===0)$maxR=1; // 0 no válido, mínimo 1. -1 = ilimitadoDatabase::run('UPDATE licenses SET max_restaurants=? WHERE id=?',[$maxR,$id]);}
     if(isset($body['modConsultoria'])){Database::run('UPDATE licenses SET mod_consultoria=? WHERE id=?',[(int)$body['modConsultoria'],$id]);}
     if(isset($body['precioConsultoria'])){Database::run('UPDATE licenses SET precio_consultoria=? WHERE id=?',[(float)$body['precioConsultoria'],$id]);}
     if(isset($body['modAppccRegistros'])){try{Database::run('UPDATE licenses SET mod_appcc_registros=? WHERE id=?',[(int)$body['modAppccRegistros'],$id]);}catch(Exception $e){error_log('[APPCC] mod_appcc_registros column missing: '.$e->getMessage());}}

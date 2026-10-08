@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Truck, Package, BookOpen, FileText, BookMarked, UtensilsCrossed, Users, CreditCard, AlertCircle, Building2, UserCheck, Smartphone, User, ShieldCheck, LayoutDashboard, Calculator, ClipboardList, TrendingUp, AlertTriangle, ChefHat, BarChart3 } from 'lucide-react'
+import { Truck, Package, BookOpen, FileText, BookMarked, UtensilsCrossed, Users, CreditCard, AlertCircle, Building2, UserCheck, Smartphone, User, ShieldCheck, LayoutDashboard, Calculator, ClipboardList, TrendingUp, AlertTriangle, ChefHat, BarChart3, MessageCircle, ClipboardCheck } from 'lucide-react'
 import useAuthStore from '../../hooks/useAuthStore'
 import api from '../../utils/api'
 
@@ -10,6 +10,8 @@ export default function HomePage() {
   const [stats, setStats] = useState({})
   const [loadingStats, setLoadingStats] = useState(true)
   const [analytics, setAnalytics] = useState(null)
+  const [unreadChat, setUnreadChat] = useState(0)
+  const [selectedCarta, setSelectedCarta] = useState('')
   const isSA = user?.role === 'superadmin'
   const isAdmin = user?.role === 'admin'
 
@@ -18,6 +20,7 @@ export default function HomePage() {
       api.get('/licenses/my-license').then(r => setLicense(r.data.license)).catch(() => {})
       if (user?.role === 'admin') {
         api.get('/dashboard/analytics').then(r => setAnalytics(r.data)).catch(() => {})
+        api.get('/chat/no_leidos').then(r => setUnreadChat(r.data?.no_leidos || 0)).catch(() => {})
       }
       Promise.allSettled([
         user?.mod_suppliers ? api.get('/suppliers', { params: { limit: 1, type: 'own' } }) : Promise.resolve(null),
@@ -66,6 +69,8 @@ export default function HomePage() {
     ...(user?.mod_operations ? [{ to: '/dashboard/operativas', icon: ClipboardList, label: 'Operativas', desc: 'Tareas diarias de cocina', color: 'bg-indigo-600', stat: null, statLabel: '' }] : []),
     ...(user?.mod_clients ? [{ to: '/dashboard/restaurants', icon: Building2, label: 'Restaurantes', desc: 'Tus establecimientos', color: 'bg-blue-500', stat: stats.restaurants, statLabel: 'restaurantes' }] : []),
     ...(user?.mod_clients ? [{ to: '/dashboard/clients', icon: UserCheck, label: 'Clientes', desc: 'Clientes de asesoría', color: 'bg-indigo-500', stat: stats.clients, statLabel: 'clientes' }] : []),
+    ...(user?.mod_appcc_registros ? [{ to: '/dashboard/appcc-registros', icon: ClipboardCheck, label: 'APPCC', desc: 'Registros de control sanitario', color: 'bg-green-700', stat: analytics?.appccDiasSin > 0 ? analytics.appccDiasSin : null, statLabel: 'días sin reg.' }] : []),
+    { to: '/dashboard/chat', icon: MessageCircle, label: 'Chat', desc: 'Mensajes del equipo', color: 'bg-purple-600', stat: unreadChat > 0 ? unreadChat : null, statLabel: 'sin leer' },
   ]
 
   const settingsCards = [
@@ -181,47 +186,80 @@ export default function HomePage() {
               <p className={`text-2xl font-bold ${analytics.incidenciasAppcc > 0 ? 'text-red-600' : 'text-green-600'}`}>{analytics.incidenciasAppcc}</p>
               <p className="text-xs text-gray-500 mt-1">Incidencias APPCC</p>
             </div>
+            <div className={`rounded-xl shadow-symbio p-4 text-center ${analytics.appccDiasSin > 0 ? 'bg-orange-50' : 'bg-white'}`}>
+              <p className={`text-2xl font-bold ${analytics.appccDiasSin > 0 ? 'text-orange-600' : 'text-green-600'}`}>{analytics.appccCumplimiento ?? 0}%</p>
+              <p className="text-xs text-gray-500 mt-1">Cumplimiento APPCC</p>
+              {analytics.appccDiasSin > 0 && <p className="text-xs text-orange-500">{analytics.appccDiasSin} días sin registros</p>}
+            </div>
             <div className={`rounded-xl shadow-symbio p-4 text-center ${analytics.stockBajo > 0 ? 'bg-orange-50' : 'bg-white'}`}>
               <p className={`text-2xl font-bold ${analytics.stockBajo > 0 ? 'text-orange-600' : 'text-green-600'}`}>{analytics.stockBajo}</p>
               <p className="text-xs text-gray-500 mt-1">Stock bajo mínimo</p>
             </div>
           </div>
 
-          {/* Métricas económicas */}
-          {analytics.costStats?.total > 0 && (
+          {/* Métricas económicas por carta */}
+          {(analytics.cartasMetricas?.length > 0 || analytics.costStats?.total > 0) && (
             <div className="bg-white rounded-xl shadow-symbio p-4">
-              <p className="font-semibold text-sm mb-3 flex items-center gap-2"><TrendingUp size={14} className="text-symbio-red" />Métricas económicas (fichas técnicas)</p>
-              <div className="grid grid-cols-3 gap-4 text-center">
-                <div>
-                  <p className="text-xl font-bold text-green-600">{parseFloat(analytics.costStats.avg_coste_pax||0).toFixed(2)} €</p>
-                  <p className="text-xs text-gray-500">Coste medio/pax</p>
-                </div>
-                <div>
-                  <p className="text-xl font-bold text-symbio-red">{parseFloat(analytics.costStats.avg_pvp||0).toFixed(2)} €</p>
-                  <p className="text-xs text-gray-500">PVP medio</p>
-                </div>
-                <div>
-                  <p className="text-xl font-bold text-blue-600">{parseFloat(analytics.costStats.avg_food_cost||0).toFixed(1)}%</p>
-                  <p className="text-xs text-gray-500">Food cost medio</p>
-                </div>
-              </div>
+              <p className="font-semibold text-sm mb-2 flex items-center gap-2"><TrendingUp size={14} className="text-symbio-red" />Métricas económicas</p>
+              {analytics.cartasMetricas?.length > 0 && (
+                <select value={selectedCarta} onChange={e => setSelectedCarta(e.target.value)} className="input-field w-full text-xs py-1 mb-3">
+                  <option value="">Todas las fichas</option>
+                  {analytics.cartasMetricas.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              )}
+              {(() => {
+                const carta = selectedCarta ? analytics.cartasMetricas?.find(c => String(c.id) === String(selectedCarta)) : null
+                const coste = carta ? carta.avg_coste : analytics.costStats?.avg_coste_pax
+                const pvp = carta ? carta.avg_pvp : analytics.costStats?.avg_pvp
+                const fc = carta ? carta.avg_fc : analytics.costStats?.avg_food_cost
+                const total = carta ? carta.total_fichas : analytics.costStats?.total
+                return (
+                  <div className="grid grid-cols-3 gap-4 text-center">
+                    <div>
+                      <p className="text-xl font-bold text-green-600">{parseFloat(coste||0).toFixed(2)} €</p>
+                      <p className="text-xs text-gray-500">Coste medio/pax</p>
+                    </div>
+                    <div>
+                      <p className="text-xl font-bold text-symbio-red">{parseFloat(pvp||0).toFixed(2)} €</p>
+                      <p className="text-xs text-gray-500">PVP medio</p>
+                    </div>
+                    <div>
+                      <p className="text-xl font-bold text-blue-600">{parseFloat(fc||0).toFixed(1)}%</p>
+                      <p className="text-xs text-gray-500">Food cost medio</p>
+                    </div>
+                  </div>
+                )
+              })()}
+              {selectedCarta && <p className="text-xs text-gray-400 mt-2 text-center">{analytics.cartasMetricas?.find(c=>String(c.id)===String(selectedCarta))?.total_fichas} fichas en esta carta</p>}
             </div>
           )}
 
           {/* Top fichas más costosas */}
-          {analytics.topFichas?.length > 0 && (
+          {(analytics.topFichas?.length > 0 || analytics.cartasMetricas?.length > 0) && (
             <div className="bg-white rounded-xl shadow-symbio p-4">
-              <p className="font-semibold text-sm mb-3 flex items-center gap-2"><ChefHat size={14} className="text-symbio-red" />Top 5 fichas por coste/pax</p>
+              <p className="font-semibold text-sm mb-2 flex items-center gap-2"><ChefHat size={14} className="text-symbio-red" />Top 5 fichas por coste/pax</p>
+              {analytics.cartasMetricas?.length > 0 && (
+                <select value={selectedCarta} onChange={e => setSelectedCarta(e.target.value)} className="input-field w-full text-xs py-1 mb-3">
+                  <option value="">Todas las cartas</option>
+                  {analytics.cartasMetricas.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              )}
               <div className="space-y-2">
-                {analytics.topFichas.map((f, i) => (
-                  <div key={i} className="flex items-center justify-between text-sm">
-                    <span className="truncate flex-1 text-gray-700">{f.name}</span>
-                    <div className="flex items-center gap-3 flex-shrink-0 ml-2">
-                      <span className="text-green-600 font-semibold">{parseFloat(f.cost_per_portion||0).toFixed(2)} €/pax</span>
-                      <span className="text-symbio-red font-semibold">{parseFloat(f.pvp_sin_iva||0).toFixed(2)} € PVP</span>
+                {(() => {
+                  const fichas = selectedCarta
+                    ? (analytics.topFichas || []).filter(f => f.carta_id && String(f.carta_id) === String(selectedCarta))
+                    : (analytics.topFichas || [])
+                  if (fichas.length === 0) return <p className="text-xs text-gray-400 italic text-center py-2">Sin fichas con coste calculado en esta carta</p>
+                  return fichas.slice(0,5).map((f, i) => (
+                    <div key={i} className="flex items-center justify-between text-sm">
+                      <span className="truncate flex-1 text-gray-700">{f.name}</span>
+                      <div className="flex items-center gap-3 flex-shrink-0 ml-2">
+                        <span className="text-green-600 font-semibold">{parseFloat(f.cost_per_portion||0).toFixed(2)} €/pax</span>
+                        <span className="text-symbio-red font-semibold">{parseFloat(f.pvp||0).toFixed(2)} € PVP</span>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))
+                })()}
               </div>
             </div>
           )}

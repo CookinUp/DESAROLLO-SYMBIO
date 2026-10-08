@@ -49,6 +49,7 @@ match(true){
     $resource==='products'                          =>require __DIR__.'/products/index.php',
     $resource==='base-recipes'&&$action==='recalculate-all'=>require __DIR__.'/base-recipes/recalculate-all.php',
     $resource==='fichas'&&$action==='recalculate-all'=>require __DIR__.'/fichas/recalculate-all.php',
+    $resource==='fichas'&&$action==='by-base-recipe'   =>require __DIR__.'/fichas/by-base-recipe.php',
     $resource==='base-recipes'&&$action==='meta'    =>require __DIR__.'/base-recipes/meta.php',
     $resource==='base-recipes'&&$action==='calculate'=>(function()use($segments){$_GET['id']=$segments[2]??0;require __DIR__.'/base-recipes/calculate.php';})(),
     $resource==='base-recipes'&&$action==='to-product'=>(function()use($segments){$_GET['id']=$segments[2]??0;require __DIR__.'/base-recipes/to-product.php';})(),
@@ -178,6 +179,9 @@ match(true){
     $resource==='superadmin'&&$action==='symbio-presupuestos'=>(function()use($segments){if(isset($segments[2]))$_GET['id']=$segments[2];require __DIR__.'/superadmin/symbio-presupuestos.php';})(),
     $resource==='superadmin'&&$action==='symbio-facturas'&&isset($segments[3])&&$segments[3]==='pdf'=>(function()use($segments){$_GET['id']=$segments[2]??0;require __DIR__.'/superadmin/symbio-factura-pdf.php';})(),
     $resource==='superadmin'&&$action==='symbio-facturas'    =>(function()use($segments){if(isset($segments[2]))$_GET['id']=$segments[2];require __DIR__.'/superadmin/symbio-facturas.php';})(),
+    $resource==='superadmin'&&$action==='gastos'             =>(function()use($segments){if(isset($segments[2]))$_GET['id']=$segments[2];require __DIR__.'/superadmin/gastos.php';})(),
+    $resource==='superadmin'&&$action==='balance'            =>require __DIR__.'/superadmin/balance.php',
+    $resource==='superadmin'&&$action==='balance-pdf'        =>require __DIR__.'/superadmin/balance-pdf.php',
     $resource==='debug-assets'=>require __DIR__.'/debug-assets.php',
     // Consultoría
     $resource==='consultoria'&&$action==='servicios'   =>(function()use($segments){if(isset($segments[2]))$_GET['id']=$segments[2];require __DIR__.'/consultoria/servicios.php';})(),

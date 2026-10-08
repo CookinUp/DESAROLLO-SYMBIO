@@ -15,6 +15,8 @@ if($method==='GET'){
     if($userRole==='staff')Response::forbidden('El rol staff no tiene acceso al módulo de menús');
     if($userRole==='chef'&&$userRestId>0){$where.=' AND me.restaurant_id=?';$params[]=$userRestId;}
     if($search){$where.=' AND me.nombre_evento LIKE ?';$params[]="%$search%";}
+    $filterRestId=(int)getParam('restaurant_id',0);
+    if($filterRestId){$where.=' AND me.restaurant_id=?';$params[]=$filterRestId;}
     $menus=Database::all("SELECT me.*,r.name as restaurant_name,bc.name as client_name FROM menus_eventos me LEFT JOIN restaurants r ON me.restaurant_id=r.id LEFT JOIN business_clients bc ON me.business_client_id=bc.id $where ORDER BY me.fecha_evento DESC,me.id DESC LIMIT $limit OFFSET $offset",$params);
     $total=Database::get("SELECT COUNT(*) as cnt FROM menus_eventos me $where",$params);
     Response::success(['menus'=>$menus,'total'=>(int)$total['cnt'],'page'=>$page,'limit'=>$limit]);

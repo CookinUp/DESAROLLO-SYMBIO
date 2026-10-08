@@ -98,6 +98,17 @@ export default function ProductsPage() {
   useEffect(() => { loadMeta() }, [])
   useEffect(() => { load() }, [load])
 
+  // Abrir modal de crear si viene ?createName= desde escandallo
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const createName = params.get('createName')
+    if (createName) {
+      reset({ name: createName, unit: 'kg', vatRate: 10, wastePercent: 0, formatQuantity: '', purchaseCost: '', realUnitCost: '', unitCost: '' })
+      setSelectedAllergens([]); setActiveTab('datos'); setModal('create')
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+  }, [])
+
   const openCreate = () => {
     reset({ unit: 'kg', vatRate: 10, wastePercent: 0, formatQuantity: '', purchaseCost: '', realUnitCost: '', unitCost: '' })
     setSelectedAllergens([]); setActiveTab('datos'); setModal('create')

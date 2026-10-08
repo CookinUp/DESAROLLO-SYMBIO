@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { ChevronDown, FileText, Shield, BarChart2, Microscope, Printer, X, BookOpen } from 'lucide-react'
+import { ChevronDown, FileText, Shield, X, BookOpen } from 'lucide-react'
 
 const FONT_SIZES = [
   { id: 'small', label: 'Pequeña', css: '9px' },
@@ -11,39 +11,19 @@ const SECTIONS = [
   {
     id: 'ficha', icon: FileText, label: 'Ficha técnica', color: '#1a1a1a',
     items: [
-      { id: 'full', label: 'Ficha completa (con costes)' },
-      { id: 'simple', label: 'Ficha sin costes (para staff)' },
-      { id: 'full_sub', label: 'Ficha + subrecetas (con costes)' },
-      { id: 'simple_sub', label: 'Ficha + subrecetas (sin costes)' },
+      { id: 'full', label: 'Receta con costes (sin subrecetas)' },
+      { id: 'simple', label: 'Receta sin costes (sin subrecetas)' },
+      { id: 'full_sub', label: 'Receta con costes + subrecetas' },
+      { id: 'simple_sub', label: 'Receta sin costes + subrecetas' },
     ]
   },
   {
-    id: 'alergenos', icon: Shield, label: 'Alérgenos', color: '#c0392b',
+    id: 'alergenos', icon: Shield, label: 'Foto + Alérgenos', color: '#c0392b',
     items: [
-      { id: 'alergenos', label: 'Solo alérgenos' },
-      { id: 'alergenos_sub', label: 'Alérgenos + subrecetas' },
+      { id: 'foto_alergenos', label: 'Nombre, foto y alérgenos (para sala)' },
     ]
   },
-  {
-    id: 'escandallo', icon: BarChart2, label: 'Escandallo', color: '#2980b9',
-    items: [
-      { id: 'escandallo', label: 'Solo escandallo' },
-      { id: 'escandallo_sub', label: 'Escandallo + subrecetas' },
-    ]
-  },
-  {
-    id: 'appcc', icon: Microscope, label: 'APPCC', color: '#27ae60',
-    items: [
-      { id: 'appcc', label: 'Ficha APPCC completa' },
-    ]
-  },
-  {
-    id: 'especiales', icon: Printer, label: 'Formatos especiales', color: '#8e44ad',
-    items: [
-      { id: 'a5', label: 'Ficha plegada A5' },
-      { id: 'foto_alergenos', label: 'Solo foto + alérgenos (para sala)' },
-    ]
-  },
+
 ]
 
 export default function ObtenerRecetaMenu({ onExport, type = 'ficha' }) {
@@ -87,7 +67,7 @@ export default function ObtenerRecetaMenu({ onExport, type = 'ficha' }) {
   }
 
   const sections = type === 'recipe'
-    ? SECTIONS.filter(s => ['ficha', 'alergenos', 'escandallo', 'appcc'].includes(s.id))
+    ? SECTIONS.filter(s => ['ficha', 'alergenos'].includes(s.id))
     : SECTIONS
 
   return (

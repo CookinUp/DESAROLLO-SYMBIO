@@ -21,8 +21,8 @@ $stats=[
     'clients'    =>safeCount('SELECT COUNT(*) as cnt FROM business_clients WHERE client_id=? AND is_active=1',[$clientId]),
 ];
 
-$costStats=safeGet("SELECT AVG(cost_per_portion) as avg_coste_pax,AVG(pvp_sin_iva) as avg_pvp,AVG(ratio_cost_income) as avg_food_cost,COUNT(*) as total FROM fichas_tecnicas WHERE client_id=? AND is_active=1 AND cost_per_portion>0",[$clientId]);
-$topFichas=safeAll("SELECT name,cost_per_portion,pvp_sin_iva,ratio_cost_income FROM fichas_tecnicas WHERE client_id=? AND is_active=1 AND cost_per_portion>0 ORDER BY cost_per_portion DESC LIMIT 5",[$clientId]);
+$costStats=safeGet("SELECT AVG(cost_per_portion) as avg_coste_pax,AVG(pvp) as avg_pvp,AVG(ratio_cost_income) as avg_food_cost,COUNT(*) as total FROM fichas_tecnicas WHERE client_id=? AND is_active=1 AND cost_per_portion>0",[$clientId]);
+$topFichas=safeAll("SELECT ft.name,ft.cost_per_portion,ft.pvp,ft.ratio_cost_income,cf.carta_id FROM fichas_tecnicas ft LEFT JOIN carta_fichas cf ON cf.ficha_id=ft.id WHERE ft.client_id=? AND ft.is_active=1 AND ft.cost_per_portion>0 ORDER BY ft.cost_per_portion DESC LIMIT 20",[$clientId]);
 $topRecetas=safeAll("SELECT name,net_cost_per_unit,net_unit,total_cost FROM base_recipes WHERE client_id=? AND is_active=1 AND net_cost_per_unit>0 ORDER BY net_cost_per_unit DESC LIMIT 5",[$clientId]);
 
 $mesActual=date('Y-m');
@@ -31,4 +31,14 @@ $stockBajo=safeCount("SELECT COUNT(*) as cnt FROM semielaborados_stock WHERE cli
 $alertasPendientes=safeCount("SELECT COUNT(*) as cnt FROM stock_alertas WHERE client_id=? AND leida=0",[$clientId]);
 $incidenciasAppcc=safeCount("SELECT COUNT(*) as cnt FROM appcc_registros WHERE client_id=? AND estado='incidencia' AND (accion_correctora IS NULL OR accion_correctora='')",[$clientId]);
 
-Response::success(['stats'=>$stats,'costStats'=>$costStats,'topFichas'=>$topFichas,'topRecetas'=>$topRecetas,'operativasStats'=>$operativasStats,'stockBajo'=>$stockBajo,'alertasPendientes'=>$alertasPendientes,'incidenciasAppcc'=>$incidenciasAppcc,'mesActual'=>$mesActual]);
+// APPCC: cumplimiento mensual
+$diasMes=cal_days_in_month(CAL_GREGORIAN,date('m'),date('Y'));
+$diasConRegistros=safeGet("SELECT COUNT(DISTINCT DATE(fecha)) as dias FROM appcc_registros WHERE client_id=? AND mes_anio=?",[$clientId,$mesActual]);
+$diasConReg=(int)($diasConRegistros['dias']??0);
+$pctCumplimiento=$diasMes>0?round($diasConReg/$diasMes*100):0;
+$diasSinRegistros=max(0,min(date('d'),$diasMes)-$diasConReg);
+
+// Cartas con métricas
+$cartasConMetricas=safeAll("SELECT c.id,c.name,AVG(ft.cost_per_portion) as avg_coste,AVG(ft.pvp) as avg_pvp,AVG(ft.ratio_cost_income) as avg_fc,COUNT(ft.id) as total_fichas FROM cartas c JOIN carta_fichas cf ON cf.carta_id=c.id JOIN fichas_tecnicas ft ON ft.id=cf.ficha_id WHERE c.client_id=? AND c.is_active=1 AND ft.cost_per_portion>0 GROUP BY c.id,c.name ORDER BY c.name",[$clientId]);
+
+Response::success(['stats'=>$stats,'costStats'=>$costStats,'topFichas'=>$topFichas,'topRecetas'=>$topRecetas,'operativasStats'=>$operativasStats,'stockBajo'=>$stockBajo,'alertasPendientes'=>$alertasPendientes,'incidenciasAppcc'=>$incidenciasAppcc,'mesActual'=>$mesActual,'appccCumplimiento'=>$pctCumplimiento,'appccDiasSin'=>$diasSinRegistros,'appccDiasCon'=>$diasConReg,'cartasMetricas'=>$cartasConMetricas]);

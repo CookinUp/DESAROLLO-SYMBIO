@@ -55,7 +55,7 @@ $contenido=xe($r['verificado_por']??'-');
 $firmante=xe($r['firmado_por_nombre_real']??'-');
 $restaurante=xe($r['restaurant_name']??'-');
 
-// Parsear asistentes
+// Parsear asistentes - el campo producto_limpieza contiene JSON
 $asistentes=[];
 $raw=$r['producto_limpieza']??'';
 if($raw&&$raw[0]==='['){

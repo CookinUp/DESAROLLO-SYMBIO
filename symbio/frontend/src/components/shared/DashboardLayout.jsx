@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
-import { Truck, Package, BookOpen, FileText, Calculator, Scan, BookMarked, Users, Smartphone, CreditCard, User, LogOut, Menu, LayoutDashboard, ShieldCheck, Building2, UserCheck, X, UtensilsCrossed, ClipboardList, Briefcase, ClipboardCheck, Settings, ShoppingCart, Wrench, MessageCircle, HelpCircle, BookMarked as BookMarkedIcon } from 'lucide-react'
+import { Truck, Package, BookOpen, FileText, Calculator, Scan, BookMarked, Users, Smartphone, CreditCard, User, LogOut, Menu, LayoutDashboard, ShieldCheck, Building2, UserCheck, X, UtensilsCrossed, ClipboardList, Briefcase, ClipboardCheck, Settings, ShoppingCart, Wrench, MessageCircle, HelpCircle, BookMarked as BookMarkedIcon, TrendingDown, BarChart2 } from 'lucide-react'
 import api from '../../utils/api'
 import useAuthStore from '../../hooks/useAuthStore'
 import AutoLogout from './AutoLogout'
@@ -205,6 +205,8 @@ export default function DashboardLayout() {
     { to: '/superadmin/billing', icon: Briefcase, label: 'Facturación SYMBIO' },
     { to: '/superadmin/empresa', icon: Building2, label: 'Perfil Empresa' },
     { to: '/superadmin/informe-clientes', icon: FileText, label: 'Informe Clientes' },
+    { to: '/superadmin/gastos', icon: TrendingDown, label: 'Gastos' },
+    { to: '/superadmin/balance', icon: BarChart2, label: 'Balance' },
   ]
 
   const isStaff = user?.role === 'staff'

@@ -7,6 +7,13 @@ $clientId=(int)($user['clientId']??$user['client_id']??0);
 $id=(int)($_GET['id']??0);if(!$id)Response::error('ID de receta requerido',400);
 $mode=getParam('mode','full');
 $debug=getParam('debug','');
+$fechaCreacion=$recipe['fecha_creacion']??null;
+$fechaCreacionLabel=$fechaCreacion?date('d/m/Y',strtotime($fechaCreacion)):'';
+$fontSize=getParam('fontSize','medium');
+$fsSizes=['small'=>'9px','medium'=>'11px','large'=>'13px'];
+$fsTitleSizes=['small'=>'15px','medium'=>'20px','large'=>'24px'];
+$fsBodyVal=$fsSizes[$fontSize]??'11px';
+$fsTitleVal=$fsTitleSizes[$fontSize]??'20px';
 if($debug==='allergens'){
     $rawIngs=Database::all("SELECT DISTINCT bri.product_id FROM base_recipe_ingredients bri WHERE bri.base_recipe_id=? AND bri.product_id IS NOT NULL",[$id]);
     $result=['recipe_id'=>$id,'client_id'=>$clientId,'products'=>[]];
@@ -219,6 +226,7 @@ $extraInfoHtml='';
 if($descriptionText){$extraInfoHtml.="<div class='section'><div class='section-title'>Descripción</div><div class='elaboration-text'>".htmlspecialchars($descriptionText)."</div></div>";}
 if($notesText){$extraInfoHtml.="<div class='section'><div class='section-title'>Notas</div><div style='background:#fffbf0;border-left:3px solid #f39c12;padding:10px 14px;border-radius:0 8px 8px 0;font-size:10px;line-height:1.7;color:#333;white-space:pre-wrap;'>".htmlspecialchars($notesText)."</div></div>";}
 
+ob_start();
 echo "<!DOCTYPE html><html><head><meta charset='UTF-8'>
 <title>".htmlspecialchars($recipe['name'])."</title>
 <style>
@@ -277,4 +285,14 @@ $extraInfoHtml
 </div>
 <script>window.onload=()=>window.print();</script>
 </body></html>";
+$html = ob_get_clean();
+// Inyectar CSS global con Josefin Sans y tamaño de fuente dinámico
+$cssOverride = "<style>
+@import url('https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&display=swap');
+* { font-family: 'Josefin Sans', Arial, sans-serif !important; }
+body, td, th, p, div, span, li { font-size: {$fsBodyVal} !important; }
+.recipe-title { font-size: {$fsTitleVal} !important; }
+</style>";
+$html = str_replace('</head>', $cssOverride . '</head>', $html);
+echo $html;
 exit;

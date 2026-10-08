@@ -6,6 +6,11 @@ else{$user=Auth::authenticate();}
 $clientId=(int)($user['clientId']??$user['client_id']??0);$isSA=$user['role']==='superadmin';
 $id=(int)($_GET['id']??0);if(!$id)Response::error('ID de ficha requerido',400);
 $mode=getParam('mode','full'); // full | simple
+$fontSize=getParam('fontSize','medium');
+$fsSizes=['small'=>'9px','medium'=>'11px','large'=>'13px'];
+$fsTitleSizes=['small'=>'15px','medium'=>'18px','large'=>'22px'];
+$fsBodyVal=$fsSizes[$fontSize]??'11px';
+$fsTitleVal=$fsTitleSizes[$fontSize]??'18px';
 
 $ficha=$isSA
     ?Database::get("SELECT ft.*,p.name as partida_name,r.name as restaurant_name,r.logo_url as restaurant_logo,bc.name as client_name,bc.logo_url as client_logo FROM fichas_tecnicas ft LEFT JOIN partidas p ON ft.partida_id=p.id LEFT JOIN restaurants r ON ft.restaurant_id=r.id LEFT JOIN business_clients bc ON r.business_client_id=bc.id WHERE ft.id=? AND ft.is_active=1",[$id])
@@ -91,13 +96,13 @@ $ingRows='';
 foreach($ingredients as $ing){
     $qty=(float)($ing['quantity']??0);$waste=(float)($ing['waste_percent']??0);
     $uc=(float)($ing['unit_cost_real']??0);$gross=(float)($ing['gross_quantity']??$qty);$cost=(float)($ing['line_cost']??0);
-    if($mode==='full'){
+    if(in_array($mode,['full','full_sub'])){
         $ingRows.="<tr><td>".htmlspecialchars($ing['ingredient_name']??'')."</td><td class='tc'>".number_format($qty,3,',','.')."</td><td class='tc'>".htmlspecialchars($ing['unit']??'')."</td><td class='tc'>".($waste>0?number_format($waste,1,',','.').'%':'—')."</td><td class='tc'>".number_format($gross,3,',','.')."</td><td class='tr'>".($uc>0?number_format($uc,2,',','.').' €':'—')."</td><td class='tr fw'>".($cost>0?number_format($cost,2,',','.').' €':'—')."</td></tr>";
     }else{
         $ingRows.="<tr><td>".htmlspecialchars($ing['ingredient_name']??'')."</td><td class='tc'>".number_format($qty,3,',','.')."</td><td class='tc'>".htmlspecialchars($ing['unit']??'')."</td><td class='tc'>".($waste>0?number_format($waste,1,',','.').'%':'—')."</td><td class='tc'>".number_format($gross,3,',','.')."</td></tr>";
     }
 }
-if($mode==='full'&&count($ingredients)>0){
+if(in_array($mode,['full','full_sub'])&&count($ingredients)>0){
     $ingRows.="<tr class='total-row'><td colspan='6' class='tr pr'>TOTAL INGREDIENTES</td><td class='tr red'>".number_format($totalCost-$nonFood,2,',','.')." €</td></tr>";
     if($nonFood>0)$ingRows.="<tr class='total-row'><td colspan='6' class='tr pr'>+ Non-food items</td><td class='tr red'>".number_format($nonFood,2,',','.')." €</td></tr>";
     $ingRows.="<tr class='total-row grand'><td colspan='6' class='tr pr'>COSTE TOTAL ({$portions} pers.)</td><td class='tr red'>".number_format($totalCost,2,',','.')." €</td></tr>";
@@ -171,7 +176,7 @@ if($restaurantLogo||$clientLogo){
 
 // ---- FINANCIERO (solo full) ----
 $financialHtml='';
-if($mode==='full'&&$pvp>0){
+if(in_array($mode,['full','full_sub'])&&$pvp>0){
     $financialHtml="<div class='financials'>
     <div class='fin-item'><div class='fin-label'>Coste/{$portions} pers.</div><div class='fin-val'>".number_format($totalCost,2,',','.')." €</div></div>
     <div class='fin-item'><div class='fin-label'>Coste/persona</div><div class='fin-val'>".number_format($costPerPortion,2,',','.')." €</div></div>
@@ -186,9 +191,14 @@ if($mode==='full'&&$pvp>0){
 $photoHtml='';
 if($ficha['photo_url'])$photoHtml="<div class='photo-wrap'><img src='".htmlspecialchars($ficha['photo_url'])."' class='dish-photo' onerror=\"this.style.display='none'\"></div>";
 
-$modeLabel=$mode==='full'?'Ficha Técnica Completa':'Ficha Técnica (sin costes)';
+$modeLabelMap=['full'=>'Receta con costes','simple'=>'Receta sin costes','full_sub'=>'Receta con costes + subrecetas','simple_sub'=>'Receta sin costes + subrecetas','foto_alergenos'=>'Foto + Alergenos (Sala)'];
+$modeLabel=$modeLabelMap[$mode]??'Ficha Tecnica';
+$modeBg=in_array($mode,['full','full_sub'])?'#c0392b':'#27ae60';
+$fechaCreacion=$ficha['fecha_creacion']??null;
+$fechaCreacionLabel=$fechaCreacion?date('d/m/Y',strtotime($fechaCreacion)):'';
 $modeBg=$mode==='full'?'#c0392b':'#27ae60';
 
+ob_start();
 echo "<!DOCTYPE html><html><head><meta charset='UTF-8'>
 <title>".htmlspecialchars($ficha['name'])." — $modeLabel</title>
 <style>
@@ -202,7 +212,7 @@ body{font-family:Arial,Helvetica,sans-serif;font-size:11px;color:#1a1a1a;backgro
 .logos{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
 .logo{height:32px;object-fit:contain;}
 .photo-wrap{text-align:center;margin-bottom:16px;}
-.dish-photo{max-height:200px;max-width:100%;border-radius:8px;object-fit:cover;}
+.dish-photo{max-height:400px;max-width:100%;border-radius:8px;object-fit:cover;}
 .section{margin-bottom:16px;}
 .section-title{font-size:10px;font-weight:700;color:#c0392b;text-transform:uppercase;letter-spacing:0.8px;border-bottom:1px solid #eee;padding-bottom:3px;margin-bottom:6px;}
 .two-col{display:grid;grid-template-columns:1fr 1.5fr;gap:14px;margin-bottom:16px;}
@@ -264,7 +274,7 @@ $photoHtml
 ".($ingRows?"<div class='section'><div class='section-title'>Escandallo</div>
 <table><thead><tr>
 <th>Ingrediente</th><th style='width:65px;text-align:center'>Cantidad</th><th style='width:40px;text-align:center'>Ud.</th><th style='width:50px;text-align:center'>Merma</th><th style='width:65px;text-align:center'>Cant. Bruta</th>
-".($mode==='full'?"<th style='width:75px;text-align:right'>Coste/Ud.</th><th style='width:75px;text-align:right'>Coste</th>":'')."
+".(in_array($mode,['full','full_sub'])?"<th style='width:75px;text-align:right'>Coste/Ud.</th><th style='width:75px;text-align:right'>Coste</th>":'')."
 </tr></thead><tbody>$ingRows</tbody></table>
 $financialHtml
 </div>":'')."
@@ -285,3 +295,38 @@ echo '<img src="'.$logoSymbio.'" style="height:28px;object-fit:contain;" onerror
 echo '<div style="font-size:9px;color:#aaa;text-align:center;">'.htmlspecialchars($ficha['name']).'&nbsp;|&nbsp;'.$modeLabel.'&nbsp;|&nbsp;'.date('d/m/Y').'</div>';
 echo '<div style="width:80px;"></div>';
 echo '</div></body></html>';
+$html = ob_get_clean();
+// Aplicar Josefin Sans y fontSize dinámico
+// Inyectar CSS global con Josefin Sans y tamaño de fuente dinámico
+$cssOverride = "<style>
+@import url('https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&display=swap');
+* { font-family: 'Josefin Sans', Arial, sans-serif !important; }
+body, td, th, p, div, span, li { font-size: {$fsBodyVal} !important; }
+.dish-name, .recipe-title { font-size: {$fsTitleVal} !important; }
+</style>";
+$html = str_replace('</head>', $cssOverride . '</head>', $html);
+// Eliminar Mise en Place de todos los modos
+$html=preg_replace('/<div class=.section.><div class=.section-title.>Mise en Place.*?<\/table>\s*<\/div>/s','',$html);
+// Filtrar subrecetas si el modo no las incluye
+if(!in_array($mode,['full_sub','simple_sub'])){
+    $html=preg_replace('/<div class=.section.><div class=.section-title.>Fichas de Subrecetas Base<\/div>.*?(?=<div style=.margin-top|<\/body>)/s','',$html);
+}
+// Modo foto_alergenos: solo nombre, foto y alergenos
+if($mode==='foto_alergenos'){
+    $html=preg_replace('/<div class=.two-col.>.*?<\/div>\s*<\/div>/s','',$html);
+    $html=preg_replace('/<div class=.section.><div class=.section-title.>Escandallo<\/div>.*?<\/table>\s*<\/div>/s','',$html);
+    $html=preg_replace('/<div class=.section.><div class=.section-title.>APPCC.*?<\/table>\s*<\/div>/s','',$html);
+    $html=preg_replace('/<div class=.financials.>.*?<\/div>\s*<\/div>/s','',$html);
+}
+if(!in_array($mode,['full_sub','simple_sub'])){
+    $html=preg_replace('/<div class=.section.><div class=.section-title.>Fichas de Subrecetas Base<\/div>.*?(?=<div style=.margin-top|<\/body>)/s','',$html);
+}
+// Modo foto_alergenos: solo nombre, foto y alergenos
+if($mode==='foto_alergenos'){
+    $html=preg_replace('/<div class=.two-col.>.*?<\/div>\s*<\/div>/s','',$html);
+    $html=preg_replace('/<div class=.section.><div class=.section-title.>Escandallo<\/div>.*?<\/table>\s*<\/div>/s','',$html);
+    $html=preg_replace('/<div class=.section.><div class=.section-title.>Mise en Place.*?<\/table>\s*<\/div>/s','',$html);
+    $html=preg_replace('/<div class=.section.><div class=.section-title.>APPCC.*?<\/table>\s*<\/div>/s','',$html);
+    $html=preg_replace('/<div class=.financials.>.*?<\/div>\s*<\/div>/s','',$html);
+}
+echo $html;

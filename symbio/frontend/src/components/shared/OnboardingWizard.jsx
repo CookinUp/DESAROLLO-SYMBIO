@@ -41,7 +41,7 @@ export default function OnboardingWizard({ onComplete }) {
 
   useEffect(() => {
     if (step === 4) {
-      api.get('/restaurants?limit=50').then(r => setRestaurants(r.data.restaurants || [])).catch(() => {})
+      api.get('/restaurants?limit=50').then(r => { const rests = r.data.restaurants || []; setRestaurants(rests); if(rests.length > 0) setRestSaved(true); }).catch(() => {})
     }
   }, [step])
 
@@ -271,10 +271,26 @@ export default function OnboardingWizard({ onComplete }) {
                 <p className="text-sm text-gray-500 mt-1">Crea tu restaurante para organizar cartas, fichas técnicas y operativas.</p>
               </div>
               {restLimitReached ? (
-                <div className="bg-orange-50 border border-orange-200 rounded-xl p-4 text-center">
-                  <p className="font-semibold text-orange-800 mb-2">&#9888;&#65039; Limite de restaurantes alcanzado</p>
-                  <p className="text-xs text-orange-700 mb-3">Tu plan actual no permite crear restaurantes desde el asistente. Puedes continuar con la configuracion y crear el restaurante mas adelante cuando tu plan este activo.</p>
-                  <a href="mailto:admin@cookinup.es?subject=Activar plan SYMBIO" className="text-xs text-symbio-red font-semibold underline">Contactar con admin@cookinup.es</a>
+                <div className="bg-green-50 border border-green-200 rounded-xl p-4">
+                  {restaurants.length > 0 ? (
+                    <>
+                      <p className="font-semibold text-green-800 mb-2">✅ Ya tienes un restaurante configurado</p>
+                      <p className="text-xs text-green-700 mb-3">Tu plan incluye {restaurants.length} restaurante(s). Puedes continuar con la configuración.</p>
+                      <div className="space-y-2">
+                        {restaurants.map(r => (
+                          <div key={r.id} className="bg-white rounded-lg px-3 py-2 text-sm font-semibold text-symbio-black border border-green-200">
+                            🍽️ {r.name}
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-center">
+                      <p className="font-semibold text-orange-800 mb-2">⚠️ Límite de restaurantes alcanzado</p>
+                      <p className="text-xs text-orange-700 mb-3">Tu plan actual no permite crear más restaurantes. Puedes continuar y gestionar tus restaurantes desde Administración.</p>
+                      <a href="mailto:admin@cookinup.es?subject=Activar plan SYMBIO" className="text-xs text-symbio-red font-semibold underline">Contactar con admin@cookinup.es</a>
+                    </div>
+                  )}
                 </div>
               ) : restSaved ? (
                 <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-center">

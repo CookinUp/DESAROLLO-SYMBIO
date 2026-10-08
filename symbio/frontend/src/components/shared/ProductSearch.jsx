@@ -11,7 +11,7 @@ import { Search, X } from 'lucide-react'
  *   className: string
  *   nonFoodFamilyIds: array de legacy_id de familias non-food (ej: [44, 47])
  */
-export default function ProductSearch({ products = [], value, onChange, placeholder = 'Buscar producto...', className = '', nonFoodFamilyIds = [], initialName = '' }) {
+export default function ProductSearch({ products = [], value, onChange, placeholder = 'Buscar producto...', className = '', nonFoodFamilyIds = [], initialName = '', onCreateProduct = null, onRemove = null }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [highlighted, setHighlighted] = useState(0)
@@ -92,7 +92,7 @@ export default function ProductSearch({ products = [], value, onChange, placehol
         </div>
       )}
 
-      {/* Dropdown */}
+      {/* Dropdown con resultados */}
       {open && filtered.length > 0 && (
         <div className="absolute z-50 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-symbio-lg max-h-52 overflow-y-auto" ref={listRef}>
           {filtered.map((p, i) => (
@@ -109,8 +109,27 @@ export default function ProductSearch({ products = [], value, onChange, placehol
               </div>
             </div>
           ))}
-          {query.length >= 1 && filtered.length === 0 && (
-            <div className="px-3 py-2 text-xs text-gray-400">Sin resultados para "{query}"</div>
+        </div>
+      )}
+      {/* Sin resultados - prompt crear */}
+      {open && query.length >= 1 && filtered.length === 0 && (
+        <div className="absolute z-[9999] w-full mt-1 bg-white border-2 border-symbio-red rounded-xl shadow-symbio-lg px-4 py-3 text-xs" style={{minWidth:'260px'}}>
+          <p className="font-semibold text-symbio-black mb-1">🔍 "{query}"</p>
+          <p className="text-gray-500 mb-3">Este producto no está en tu catálogo.</p>
+          {onCreateProduct ? (
+            <div className="flex items-center gap-2">
+              <span className="text-gray-600 font-medium">¿Deseas crearlo?</span>
+              <button type="button" onMouseDown={() => { setOpen(false); setQuery(''); onCreateProduct(query) }}
+                className="px-3 py-1.5 bg-symbio-red text-white rounded-lg text-xs font-bold hover:bg-symbio-red-dark transition-colors">
+                Sí, crear
+              </button>
+              <button type="button" onMouseDown={() => { setOpen(false); setQuery(''); if(onRemove) onRemove() }}
+                className="px-3 py-1.5 bg-gray-100 text-gray-600 rounded-lg text-xs font-medium hover:bg-gray-200 transition-colors">
+                No
+              </button>
+            </div>
+          ) : (
+            <p className="text-gray-400">Sin resultados para "{query}"</p>
           )}
         </div>
       )}

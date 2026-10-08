@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Plus, Search, Edit2, Trash2, X, ChevronLeft, ChevronRight, FileText, Copy, Leaf, Star, Camera, BookOpen, ClipboardList, AlertTriangle, Utensils, Download } from 'lucide-react'
 import { useForm, Controller } from 'react-hook-form'
 import toast from 'react-hot-toast'
@@ -108,6 +109,23 @@ export default function FichasTecnicasPage() {
     } catch {}
   }
 
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  const handleCreateProduct = (name) => {
+    window.location.href = `/dashboard/products?createName=${encodeURIComponent(name)}`
+  }
+
+  // Abrir ficha directamente si viene desde receta base via query param ?openId=X
+  useEffect(() => {
+    const openId = searchParams.get('openId')
+    if (!openId) return
+    api.get(`/fichas/${openId}`).then(r => {
+      const ficha = r.data?.ficha || r.data?.recipe
+      if (ficha) openEdit(ficha)
+    }).catch(() => {})
+    setSearchParams({})
+  }, [searchParams])
+
   const load = useCallback((forcePage) => {
     setLoading(true)
     api.get('/fichas', { params: { search, partida_id: filterPartida, restaurant_id: filterRestaurant, page: forcePage ?? page, limit } })
@@ -140,6 +158,7 @@ export default function FichasTecnicasPage() {
         tempService: d.temp_service || '', ratioCostIncome: d.ratio_cost_income || 25,
         nonFoodCost: d.non_food_cost || 0, complexityPoints: d.complexity_points || 1,
         vatRate: d.vat_rate ?? 10, isVegan: !!d.is_vegan,
+        fechaCreacion: d.fecha_creacion || new Date().toISOString().slice(0,10),
         noOfficialAllergens: !!d.no_official_allergens, notes: d.notes || ''
       })
       setIngredients((d.ingredients || []).map(i => {
@@ -176,7 +195,8 @@ export default function FichasTecnicasPage() {
         year: f.year || '', portions: f.portions || 1, restaurantId: f.restaurant_id || '',
         partidaId: f.partida_id || '', ratioCostIncome: f.ratio_cost_income || 25,
         nonFoodCost: f.non_food_cost || 0, complexityPoints: f.complexity_points || 1,
-        vatRate: f.vat_rate ?? 10, isVegan: !!f.is_vegan, noOfficialAllergens: !!f.no_official_allergens
+        vatRate: f.vat_rate ?? 10, isVegan: !!f.is_vegan, noOfficialAllergens: !!f.no_official_allergens,
+        fechaCreacion: f.fecha_creacion || new Date().toISOString().slice(0,10)
       })
     }
   }
@@ -306,6 +326,7 @@ export default function FichasTecnicasPage() {
         noOfficialAllergens: data.noOfficialAllergens ? 1 : 0,
         notes: data.notes || '',
         vatRate: parseFloat(data.vatRate) || 10,
+        fechaCreacion: data.fechaCreacion || new Date().toISOString().slice(0,10),
         ingredients: ingredients.map((i, idx) => ({
           productId: i.productId || null,
           subRecipeId: i.subRecipeId || null,
@@ -568,6 +589,10 @@ export default function FichasTecnicasPage() {
                       </select>
                     </div>
                     <div>
+                      <label className="label">Fecha de creación</label>
+                      <input type="date" {...register('fechaCreacion')} className="input-field" />
+                    </div>
+                    <div>
                       <label className="label">Temporada</label>
                       <input {...register('season')} className="input-field" placeholder="Todo el año, Verano..." />
                     </div>
@@ -665,7 +690,7 @@ export default function FichasTecnicasPage() {
                                 <td className="text-center">
                                   {(() => { const prod = (meta.products||[]).find(p=>p.id===parseInt(ing.productId)); const isNF = prod && NON_FOOD_FAMILIES.includes(parseInt(prod.family_legacy_id)); const t = ing.type === 'subrecipe' ? 'sub' : (isNF || ing.type === 'nonfood' ? 'nf' : 'prod'); return t === 'sub' ? <span className="badge badge-blue text-xs">Sub</span> : t === 'nf' ? <span className="badge badge-orange text-xs">NF</span> : <span className="badge badge-gray text-xs">Prod</span> })()}
                                 </td>
-                                <td>{ing.type === 'subrecipe' ? <ProductSearch products={(meta.base_recipes||[]).map(r=>({id:r.id,name:r.name,unit:r.net_unit,real_unit_cost:r.net_cost_per_unit}))} value={ing.subRecipeId} onChange={id=>updateIngredient(idx,'subRecipeId',id)} placeholder="Buscar subreceta..." /> : ing.type === 'nonfood' ? <ProductSearch products={(meta.products||[]).filter(p=>NON_FOOD_FAMILIES.includes(parseInt(p.family_legacy_id)))} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Buscar NF..." /> : <ProductSearch products={meta.products||[]} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Buscar producto..." />}</td>
+                                <td>{ing.type === 'subrecipe' ? <ProductSearch products={(meta.base_recipes||[]).map(r=>({id:r.id,name:r.name,unit:r.net_unit,real_unit_cost:r.net_cost_per_unit}))} value={ing.subRecipeId} onChange={id=>updateIngredient(idx,'subRecipeId',id)} placeholder="Buscar subreceta..." /> : ing.type === 'nonfood' ? <ProductSearch products={(meta.products||[]).filter(p=>NON_FOOD_FAMILIES.includes(parseInt(p.family_legacy_id)))} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Buscar NF..." onCreateProduct={handleCreateProduct} onRemove={() => removeIngredient(idx)} /> : <ProductSearch products={meta.products||[]} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Buscar producto..." onCreateProduct={handleCreateProduct} onRemove={() => removeIngredient(idx)} />}</td>
                                 <td><input type="number" step="0.001" value={ing.quantity} onChange={e=>updateIngredient(idx,'quantity',e.target.value)} className="input-field text-sm py-1.5 text-right w-full" /></td>
                                 <td><input value={ing.unit||''} onChange={e=>updateIngredient(idx,'unit',e.target.value)} className="input-field text-sm py-1.5 text-center w-full" placeholder="ud" /></td>
                                 <td><input type="number" step="0.1" value={ing.wastePercent} onChange={e=>updateIngredient(idx,'wastePercent',e.target.value)} className="input-field text-sm py-1.5 text-right w-full" /></td>
@@ -688,7 +713,7 @@ export default function FichasTecnicasPage() {
                                 {canEdit && <button type="button" onClick={()=>removeIngredient(idx)} className="text-red-400 hover:text-red-600 p-0.5"><X size={13} /></button>}
                               </div>
                               <div className="w-full" style={{fontSize:'11px'}}>
-                                {ing.type === 'subrecipe' ? <ProductSearch products={(meta.base_recipes||[]).map(r=>({id:r.id,name:r.name,unit:r.net_unit,real_unit_cost:r.net_cost_per_unit}))} value={ing.subRecipeId} onChange={id=>updateIngredient(idx,'subRecipeId',id)} placeholder="Subreceta..." /> : ing.type === 'nonfood' ? <ProductSearch products={(meta.products||[]).filter(p=>NON_FOOD_FAMILIES.includes(parseInt(p.family_legacy_id)))} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="NF..." /> : <ProductSearch products={meta.products||[]} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Producto..." />}
+                                {ing.type === 'subrecipe' ? <ProductSearch products={(meta.base_recipes||[]).map(r=>({id:r.id,name:r.name,unit:r.net_unit,real_unit_cost:r.net_cost_per_unit}))} value={ing.subRecipeId} onChange={id=>updateIngredient(idx,'subRecipeId',id)} placeholder="Subreceta..." /> : ing.type === 'nonfood' ? <ProductSearch products={(meta.products||[]).filter(p=>NON_FOOD_FAMILIES.includes(parseInt(p.family_legacy_id)))} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="NF..." onCreateProduct={handleCreateProduct} onRemove={() => removeIngredient(idx)} /> : <ProductSearch products={meta.products||[]} value={ing.productId} onChange={id=>updateIngredient(idx,'productId',id)} placeholder="Producto..." onCreateProduct={handleCreateProduct} onRemove={() => removeIngredient(idx)} />}
                               </div>
                             </div>
                             <div className="flex gap-1 items-end">
@@ -810,6 +835,13 @@ export default function FichasTecnicasPage() {
                               placeholder="Buscar receta base..."
                             />
                           </div>
+                          {(br.baseRecipeId || br.recipeId) && (
+                            <button type="button" title="Editar receta base"
+                              onClick={() => window.location.href = `/dashboard/base-recipes?openId=${br.baseRecipeId || br.recipeId}`}
+                              className="p-1.5 rounded-lg bg-symbio-beige hover:bg-symbio-beige-dark text-symbio-red flex-shrink-0">
+                              <Edit2 size={13} />
+                            </button>
+                          )}
                           {canEdit && <button type="button" onClick={() => removeBaseRecipe(idx)} className="text-red-400 hover:text-red-600"><X size={14} /></button>}
                         </div>
                       ))}

@@ -1,10 +1,15 @@
 <?php
 require_once __DIR__.'/../config/bootstrap.php';
-$method=$_SERVER['REQUEST_METHOD'];$user=Auth::authenticate();Auth::requireActiveLicense($user);if($method!=='GET')Auth::requireModule($user,'recipes');
-$id=(int)($_GET['id']??0);if(!$id)Response::error('ID de receta requerido',400);$clientId=(int)$user['clientId'];
+$method=$_SERVER['REQUEST_METHOD'];$user=Auth::authenticate();
+$isSA=$user['role']==='superadmin';
+if(!$isSA){Auth::requireActiveLicense($user);if($method!=='GET')Auth::requireModule($user,'recipes');}
+$id=(int)($_GET['id']??0);if(!$id)Response::error('ID de receta requerido',400);
+$clientId=(int)($user['clientId']??$user['client_id']??0);
 
 if($method==='GET'){
-    $recipe=Database::get("SELECT br.*,brf.name as family_name,p.name as partida_name FROM base_recipes br LEFT JOIN base_recipe_families brf ON br.family_id=brf.id LEFT JOIN partidas p ON br.partida_id=p.id WHERE br.id=? AND br.client_id=? AND br.is_active=1",[$id,$clientId]);
+    $recipe=$isSA
+        ?Database::get("SELECT br.*,brf.name as family_name,p.name as partida_name FROM base_recipes br LEFT JOIN base_recipe_families brf ON br.family_id=brf.id LEFT JOIN partidas p ON br.partida_id=p.id WHERE br.id=? AND br.is_active=1",[$id])
+        :Database::get("SELECT br.*,brf.name as family_name,p.name as partida_name FROM base_recipes br LEFT JOIN base_recipe_families brf ON br.family_id=brf.id LEFT JOIN partidas p ON br.partida_id=p.id WHERE br.id=? AND br.client_id=? AND br.is_active=1",[$id,$clientId]);
     if(!$recipe)Response::notFound('Receta no encontrada');
     $userRole=$user['role']??'';$userRestId=!empty($user['restaurantId'])?(int)$user['restaurantId']:0;
     // Staff: solo puede ver recetas vinculadas a fichas de su restaurante
@@ -39,7 +44,7 @@ if($method==='PUT'){
     $notes=array_key_exists('notes',$body)?($body['notes']??$recipe['notes']):$recipe['notes'];
 
     $ingredientsText=array_key_exists('ingredientsText',$body)?($body['ingredientsText']??$recipe['ingredients_text']):$recipe['ingredients_text'];
-    Database::run("UPDATE base_recipes SET family_id=?,partida_id=?,name=?,description=?,elaboration=?,net_quantity=?,net_unit=?,portions=?,weighted_waste=?,waste_percent=?,notes=?,ingredients_text=?,updated_at=NOW() WHERE id=?",[$familyId,$partidaId,$name,$description,$elaboration,$yieldQuantity,$yieldUnit,$portions,$wastePercent,$wastePercent,$notes,$ingredientsText,$id]);
+    Database::run("UPDATE base_recipes SET family_id=?,partida_id=?,name=?,description=?,elaboration=?,net_quantity=?,net_unit=?,portions=?,weighted_waste=?,waste_percent=?,notes=?,ingredients_text=?,fecha_creacion=?,updated_at=NOW() WHERE id=?",[$familyId,$partidaId,$name,$description,$elaboration,$yieldQuantity,$yieldUnit,$portions,$wastePercent,$wastePercent,$notes,$ingredientsText,!empty($body['fechaCreacion'])?$body['fechaCreacion']:($recipe['fecha_creacion']??date('Y-m-d')),$id]);
 
     // Actualizar ingredientes solo si se envían
     if(isset($body['ingredients'])&&is_array($body['ingredients'])){

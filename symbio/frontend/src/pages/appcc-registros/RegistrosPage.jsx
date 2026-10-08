@@ -26,6 +26,7 @@ export default function RegistrosPage() {
   const [pccRows, setPccRows] = useState([{ hora: '', etapa: '', parametro: '', limite: '', valor: '', conforme: '' }])
   const [saving, setSaving] = useState(false)
   const [filterEquipo, setFilterEquipo] = useState(equipoIdParam || '')
+  const [filterRestaurant, setFilterRestaurant] = useState('')
   const [filterFecha, setFilterFecha] = useState(new Date().toISOString().split('T')[0])
   const mesActual = new Date().toISOString().slice(0, 7)
   const [filterMes, setFilterMes] = useState(mesActual)
@@ -40,18 +41,20 @@ export default function RegistrosPage() {
     try {
       const params = new URLSearchParams()
       if (filterEquipo) params.set('equipo_id', filterEquipo)
+      if (filterRestaurant) params.set('restaurant_id', filterRestaurant)
       if (filterFecha) params.set('fecha', filterFecha)
       else if (filterMes) params.set('mes', filterMes)
+      const equiposParams = filterRestaurant ? `?restaurant_id=${filterRestaurant}` : ''
       const [r1, r2] = await Promise.all([
         api.get(`/appcc-registros/registros?${params}`),
-        api.get('/appcc-registros/equipos'),
+        api.get(`/appcc-registros/equipos${equiposParams}`),
       ])
       setRegistros(r1.data.registros || [])
       setEquipos(r2.data.equipos || [])
     } catch { } finally { setLoading(false) }
   }
 
-  useEffect(() => { load() }, [filterEquipo, filterFecha, filterMes])
+  useEffect(() => { load() }, [filterEquipo, filterFecha, filterMes, filterRestaurant])
 
   const checkAppccAlerts = async () => {
     try {
@@ -177,7 +180,7 @@ export default function RegistrosPage() {
         <button type="button" onClick={() => openCreate()} className="btn-primary btn-sm"><Plus size={14} />Nuevo registro</button>
         <button type="button" onClick={() => {
           const token = localStorage.getItem('accessToken')
-          const restId = equipos[0]?.restaurant_id || ''
+          const restId = filterRestaurant || equipos[0]?.restaurant_id || ''
           window.open(`/api/appcc-registros/cierre-pdf?restaurant_id=${restId}&mes=${filterMes}&parcial=1&token=${encodeURIComponent(token)}`, '_blank')
         }} className="btn-outline btn-sm text-xs" title="Informe parcial del mes actual">
           📄 Informe parcial
@@ -191,9 +194,13 @@ export default function RegistrosPage() {
 
       {/* Filtros */}
       <div className="flex gap-3 flex-wrap items-center">
+        <select value={filterRestaurant} onChange={e => { setFilterRestaurant(e.target.value); setFilterEquipo('') }} className="input-field max-w-xs text-sm">
+          <option value="">Todos los restaurantes</option>
+          {[...new Map(equipos.map(e => [e.restaurant_id, {id: e.restaurant_id, name: e.restaurant_name || e.nombre}])).values()].filter(r => r.id).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+        </select>
         <select value={filterEquipo} onChange={e => setFilterEquipo(e.target.value)} className="input-field max-w-xs text-sm">
           <option value="">Todos los equipos</option>
-          {equipos.map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+          {equipos.filter(e => !filterRestaurant || e.restaurant_id == filterRestaurant).map(e => <option key={e.id} value={e.id}>{e.nombre}</option>)}
         </select>
         <input type="month" value={filterMes} onChange={e => { setFilterMes(e.target.value); setFilterFecha('') }} className="input-field w-auto text-sm" title="Filtrar por mes" />
         <input type="date" value={filterFecha} onChange={e => setFilterFecha(e.target.value)} className="input-field max-w-xs text-sm" placeholder="Filtrar por día" />

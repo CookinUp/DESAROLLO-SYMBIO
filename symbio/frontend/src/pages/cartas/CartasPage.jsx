@@ -71,6 +71,7 @@ export default function CartasPage() {
   const [total, setTotal] = useState(0)
   const [meta, setMeta] = useState({ restaurants: [], business_clients: [], posiciones: [], seasons: [] })
   const [search, setSearch] = useState('')
+  const [filterRest, setFilterRest] = useState('')
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(null)
@@ -97,10 +98,10 @@ export default function CartasPage() {
 
   const load = useCallback((forcePage) => {
     setLoading(true)
-    api.get('/cartas', { params: { search, page: forcePage ?? page, limit } })
+    api.get('/cartas', { params: { search, restaurant_id: filterRest||undefined, page: forcePage ?? page, limit } })
       .then(r => { setCartas(r.data.cartas || []); setTotal(r.data.total || 0) })
       .catch(() => {}).finally(() => setLoading(false))
-  }, [search, page])
+  }, [search, filterRest, page])
 
   useEffect(() => { loadMeta() }, [])
   useEffect(() => { load() }, [load])
@@ -325,7 +326,13 @@ export default function CartasPage() {
         <div><h1 className="text-2xl font-bold text-symbio-black">Cartas</h1><p className="text-gray-500 text-sm">{total} cartas</p></div>
         {isAdmin && <button onClick={openCreate} className="btn-primary btn-sm"><Plus size={15} />Nueva Carta</button>}
       </div>
-      <div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} placeholder="Buscar carta..." className="input-field pl-9" /></div>
+      <div className="flex gap-3 flex-wrap">
+        <div className="relative flex-1 min-w-[200px]"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} placeholder="Buscar carta..." className="input-field pl-9" /></div>
+        <select value={filterRest} onChange={e => { setFilterRest(e.target.value); setPage(1) }} className="input-field w-auto min-w-[180px]">
+          <option value="">Todos los restaurantes</option>
+          {meta.restaurants.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+        </select>
+      </div>
 
       {loading ? <div className="flex justify-center py-12"><div className="spinner w-10 h-10" /></div>
         : cartas.length === 0 ? (
@@ -531,7 +538,7 @@ export default function CartasPage() {
                       <div>
                         <p className="font-semibold text-sm mb-2">Fichas en la carta ({cartaDetail?.fichas?.length || 0})</p>
                         {!cartaDetail?.fichas?.length ? (<div className="text-center py-8 text-gray-400 border-2 border-dashed rounded-xl text-sm">Sin fichas. Busca y añade fichas técnicas.</div>) : (
-                          <div className="table-container"><table className="table text-xs"><thead><tr><th>Plato</th><th>Partida</th><th>Pers.</th><th>Coste</th><th>PVP</th><th>Ratio</th><th style={{width:30}}></th></tr></thead><tbody>{cartaDetail.fichas.map(f => (<tr key={f.ficha_id}><td className="font-medium">{f.ficha_name}</td><td className="text-gray-500">{f.partida_name || '—'}</td><td className="text-center">{f.portions}</td><td className="text-green-700">{f.cost_per_portion > 0 ? `${parseFloat(f.cost_per_portion).toFixed(2)}€` : '—'}</td><td className="text-symbio-red font-bold">{f.pvp > 0 ? `${parseFloat(f.pvp).toFixed(2)}€` : '—'}</td><td className="text-center">{f.ratio_cost_income > 0 ? `${f.ratio_cost_income}%` : '—'}</td><td><button type="button" onClick={() => removeFicha(f.ficha_id)} className="text-red-400 hover:text-red-600"><X size={14} /></button></td></tr>))}</tbody></table></div>
+                          <div className="table-container"><table className="table text-xs"><thead><tr><th>Plato</th><th>Partida</th><th>Pers.</th><th>Coste</th><th>PVP</th><th>Ratio</th><th style={{width:30}}></th></tr></thead><tbody>{cartaDetail.fichas.map(f => (<tr key={f.ficha_id}><td className="font-medium"><button type="button" onClick={() => { setModal(null); window.location.href = `/dashboard/fichas-tecnicas?openId=${f.ficha_id}` }} className="text-left hover:text-symbio-red hover:underline transition-colors">{f.ficha_name}</button></td><td className="text-gray-500">{f.partida_name || '—'}</td><td className="text-center">{f.portions}</td><td className="text-green-700">{f.cost_per_portion > 0 ? `${parseFloat(f.cost_per_portion).toFixed(2)}€` : '—'}</td><td className="text-symbio-red font-bold">{f.pvp > 0 ? `${parseFloat(f.pvp).toFixed(2)}€` : '—'}</td><td className="text-center">{f.ratio_cost_income > 0 ? `${f.ratio_cost_income}%` : '—'}</td><td><button type="button" onClick={() => removeFicha(f.ficha_id)} className="text-red-400 hover:text-red-600"><X size={14} /></button></td></tr>))}</tbody></table></div>
                         )}
                       </div>
                     </>) : <div className="text-center py-8 text-gray-400 text-sm">Guarda la carta primero para añadir fichas técnicas.</div>}

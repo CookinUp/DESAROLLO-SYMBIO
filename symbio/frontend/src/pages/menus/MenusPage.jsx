@@ -34,6 +34,7 @@ export default function MenusPage() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
+  const [filterRest, setFilterRest] = useState('')
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(null) // null | 'create' | {id}
   const [activeTab, setActiveTab] = useState('datos')
@@ -58,12 +59,12 @@ export default function MenusPage() {
   const loadMenus = useCallback(async (forcePage) => {
     setLoading(true)
     try {
-      const r = await api.get('/menus', { params: { search, page: forcePage ?? page, limit } })
+      const r = await api.get('/menus', { params: { search, restaurant_id: filterRest||undefined, page: forcePage ?? page, limit } })
       setMenus(r.data.menus || [])
       setTotal(r.data.total || 0)
     } catch { toast.error('Error cargando menús') }
     finally { setLoading(false) }
-  }, [search, page])
+  }, [search, filterRest, page])
 
   useEffect(() => { loadMenus() }, [loadMenus])
 
@@ -241,9 +242,15 @@ export default function MenusPage() {
 
       {/* Buscador */}
       <div className="card">
-        <div className="relative">
-          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} placeholder="Buscar por nombre de evento..." className="input-field pl-9" />
+        <div className="flex gap-3 flex-wrap">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} placeholder="Buscar por nombre de evento..." className="input-field pl-9" />
+          </div>
+          <select value={filterRest} onChange={e => { setFilterRest(e.target.value); setPage(1) }} className="input-field w-auto min-w-[180px]">
+            <option value="">Todos los restaurantes</option>
+            {meta.restaurants.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
         </div>
       </div>
 

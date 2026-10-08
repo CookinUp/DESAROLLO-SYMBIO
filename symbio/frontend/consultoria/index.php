@@ -30,7 +30,26 @@ if ($action === 'factura-pdf') {
     require __DIR__.'/factura-pdf.php';
     exit;
 }
+if ($action === 'cierre-pdf') {
+    require __DIR__.'/cierre-pdf.php';
+    exit;
+}
 
-// Para otras rutas, responder con info del módulo
+// Rutas API normales
+$method = $_SERVER['REQUEST_METHOD'];
+$subId = $segments[1] ?? null;
+if ($subId && is_numeric($subId)) {
+    $_GET['id'] = (int)$subId;
+}
+
+if ($action === 'servicios') { require __DIR__.'/servicios.php'; exit; }
+if ($action === 'presupuestos') { require __DIR__.'/presupuestos.php'; exit; }
+if ($action === 'trabajos') { require __DIR__.'/trabajos.php'; exit; }
+if ($action === 'visitas') { require __DIR__.'/visitas.php'; exit; }
+if ($action === 'gastos') { require __DIR__.'/gastos.php'; exit; }
+if ($action === 'albaranes') { require __DIR__.'/albaranes.php'; exit; }
+if ($action === 'facturas') { require __DIR__.'/facturas.php'; exit; }
+if ($action === 'historial') { require __DIR__.'/historial.php'; exit; }
+
 header('Content-Type: application/json');
 echo json_encode(['module'=>'consultoria','status'=>'ok','action'=>$action]);

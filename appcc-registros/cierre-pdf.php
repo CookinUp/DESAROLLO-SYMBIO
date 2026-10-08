@@ -37,6 +37,13 @@ function fDate($d){return $d?date('d/m/Y',strtotime($d)):'-';}
 function fTime($t){return $t?substr($t,0,5):'-';}
 
 function getNombreItem($r, $tipo=''){
+    // Para desinfeccion_verduras: producto va en codigo_equipo, proveedor en superficie_zona
+    if($tipo==='desinfeccion_verduras'){
+        $ce=$r['codigo_equipo']??'';
+        if(!empty($ce)&&!is_numeric(str_replace([',','.',' ','kg','l','lt','g','ml'],'',$ce))) return $ce;
+        if(!empty($r['nombre_item'])) return $r['nombre_item'];
+        return '-';
+    }
     if(!empty($r['nombre_item'])) return $r['nombre_item'];
     if(!empty($r['superficie_zona'])) return $r['superficie_zona'];
     if(!empty($r['punto_medicion'])) return $r['punto_medicion'];
@@ -92,8 +99,15 @@ function tablaEspecifica($tipo,$regs){
             $html.="<table><thead><tr><th>Fecha</th><th>Hora</th><th>Especie / Producto</th><th>Proveedor</th><th>Nº Lote / Albarán</th><th>¿Consumo crudo?</th><th>Método tratamiento</th><th>Temp. (°C)</th><th>Tiempo</th><th>¿Parásitos visibles?</th><th>Incidencia</th><th>Acción correctora</th><th>Firmado / Validado</th></tr></thead><tbody>";
             foreach($regs as $r){
                 $cls=$r['estado']==='incidencia'?'incidencia':'';
-                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".fTime($r['hora'])."</td><td>".xe(getNombreItem($r))."</td><td>".xe($r['producto_limpieza']??'-')."</td><td>".xe($r['punto_medicion']??$r['verificado_por']??'-')."</td><td>".xe($r['superficie_zona']??'-'")."</td><td>".xe($r['metodo_limpieza']??'-')."</td><td>".($r['temperatura']!==null?$r['temperatura'].'°C':'-')."</td><td>".($r['valor_numerico']!==null?$r['valor_numerico'].' h':'-')."</td><td>".($r['estado']==='correcto'?"<span style='color:#27ae60;font-weight:700'>✅ No</span>":($r['estado']==='incidencia'?"<span style='color:#c0392b;font-weight:700'>❌ Sí</span>":"—"))."</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
-                if($r['observaciones']) $html.="<tr class='obs'><td colspan="12"><em>Obs:</em> ".xe(substr($r['observaciones'],0,120))."</td></tr>";
+                // Anisakis: especie en nombre_item o codigo_equipo, proveedor en producto_limpieza
+                // lote en punto_medicion o verificado_por, consumo crudo en superficie_zona
+                // Especie: nombre_item (campo correcto para especie en anisakis)
+                $especie = !empty($r['nombre_item']) ? $r['nombre_item'] : '-';
+                // Lote: verificado_por (campo donde se guarda el lote en registros legacy) o punto_medicion (nuevo)
+                $lote = !empty($r['punto_medicion']) ? $r['punto_medicion'] : (!empty($r['verificado_por']) ? $r['verificado_por'] : '-');
+                $parasitos=$r['estado']==='correcto'?"<span style='color:#27ae60;font-weight:700'>✅ No</span>":($r['estado']==='incidencia'?"<span style='color:#c0392b;font-weight:700'>❌ Sí</span>":"—");
+                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".fTime($r['hora'])."</td><td>".xe($especie)."</td><td>".xe($r['producto_limpieza']??'-')."</td><td>".xe($lote)."</td><td>".xe($r['superficie_zona']??'-')."</td><td>".xe($r['metodo_limpieza']??'-')."</td><td>".($r['temperatura']!==null?$r['temperatura'].'°C':'-')."</td><td>".($r['valor_numerico']!==null?$r['valor_numerico'].' h':'-')."</td><td>".$parasitos."</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
+                if($r['observaciones']) $html.="<tr class='obs'><td colspan='12'><em>Obs:</em> ".xe(substr($r['observaciones'],0,120))."</td></tr>";
             }
             $html.="</tbody></table>";
             break;
@@ -190,7 +204,7 @@ function tablaEspecifica($tipo,$regs){
                 $ppmOk=$ppm>=50&&$ppm<=100;
                 $ppmColor=$ppmOk?'color:#27ae60':'color:#c0392b';
                 $conforme=$r['estado']==='correcto';
-                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".fTime($r['hora'])."</td><td>".xe(getNombreItem($r))."</td><td>".xe($r['producto_limpieza']??'-')."</td><td style='$ppmColor'>".($r['temperatura']!==null?$r['temperatura'].' ppm':'-')."</td><td>".($r['valor_numerico']!==null?$r['valor_numerico'].' min':'-')."</td><td>".xe($r['metodo_limpieza']??'-')."</td><td>".($conforme?'✅ Sí':'❌ No')."</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
+                $html.="<tr class='$cls'><td>".fDate($r['fecha'])."</td><td>".fTime($r['hora'])."</td><td>".xe(getNombreItem($r,'desinfeccion_verduras'))."</td><td>".xe($r['producto_limpieza']??'-')."</td><td style='$ppmColor'>".($r['temperatura']!==null?$r['temperatura'].' ppm':'-')."</td><td>".($r['valor_numerico']!==null?$r['valor_numerico'].' min':'-')."</td><td>".xe($r['metodo_limpieza']??'-')."</td><td>".($conforme?'✅ Sí':'❌ No')."</td>".incidenciaCell($r).firmadoCell($r)."</tr>";
                 if($r['observaciones']) $html.="<tr class='obs'><td colspan='11'><em>Obs:</em> ".xe(substr($r['observaciones'],0,120))."</td></tr>";
             }
             $html.="</tbody></table>";
@@ -318,8 +332,9 @@ header('Content-Type: text/html; charset=UTF-8');
 <meta charset="UTF-8">
 <title>Registros APPCC - <?=xe($rest['name'])?> - <?=$mesLabel?></title>
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600;700&display=swap');
 *{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:Arial,Helvetica,sans-serif;font-size:9px;color:#1a1a1a;background:#fff;padding:16px;}
+body{font-family:'Josefin Sans',Arial,sans-serif;font-size:11px;color:#1a1a1a;background:#fff;padding:16px;}
 .header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #c0392b;padding-bottom:10px;margin-bottom:14px;}
 .header-left{display:flex;align-items:center;gap:10px;}
 .header-left img{height:36px;object-fit:contain;}
@@ -333,18 +348,18 @@ body{font-family:Arial,Helvetica,sans-serif;font-size:9px;color:#1a1a1a;backgrou
 .equipo-section{margin-bottom:16px;border:1px solid #e0e0e0;border-radius:6px;overflow:hidden;page-break-inside:avoid;}
 .equipo-header{background:#1a1a1a;color:#fff;display:flex;align-items:center;gap:8px;padding:5px 8px;font-size:9px;}
 .equipo-nombre{font-weight:700;flex:1;}
-.equipo-tipo{background:#c0392b;padding:1px 6px;border-radius:3px;font-size:8px;}
-.equipo-stats{font-size:9px;font-weight:700;}
-table{width:100%;border-collapse:collapse;font-size:8px;}
+.equipo-tipo{background:#c0392b;padding:1px 6px;border-radius:3px;font-size:10px;}
+.equipo-stats{font-size:11px;font-weight:700;}
+table{width:100%;border-collapse:collapse;font-size:10px;}
 th{background:#333;color:#fff;padding:3px 5px;text-align:left;font-size:7.5px;}
 td{padding:3px 5px;border-bottom:1px solid #f0f0f0;vertical-align:top;}
 tr.incidencia td{background:#fff5f5;}
 tr.obs td{background:#fffbf0;font-size:7px;color:#856404;font-style:italic;}
-.sin-registros{padding:8px;color:#888;font-style:italic;font-size:8px;}
+.sin-registros{padding:8px;color:#888;font-style:italic;font-size:10px;}
 .footer{margin-top:12px;border-top:1px solid #eee;padding-top:6px;display:flex;justify-content:space-between;font-size:7px;color:#aaa;}
 .footer img{height:14px;opacity:0.5;}
-.cierre-info{background:#f0f7ff;border-radius:6px;padding:8px;margin-bottom:12px;font-size:8px;}
-.alerta-pendiente{background:#fff3cd;border:1px solid #ffc107;border-radius:6px;padding:8px;margin-bottom:12px;font-size:8px;color:#856404;}
+.cierre-info{background:#f0f7ff;border-radius:6px;padding:8px;margin-bottom:12px;font-size:10px;}
+.alerta-pendiente{background:#fff3cd;border:1px solid #ffc107;border-radius:6px;padding:8px;margin-bottom:12px;font-size:10px;color:#856404;}
 @media print{.equipo-section{page-break-inside:avoid;}}
 </style>
 </head>
@@ -358,7 +373,7 @@ tr.obs td{background:#fffbf0;font-size:7px;color:#856404;font-style:italic;}
   <div class="header-right">
     <h1>REGISTROS DE CONTROL APPCC</h1>
     <h2><?=xe($rest['name'])?> &nbsp;|&nbsp; <?=$mesLabel?></h2>
-    <p style="font-size:8px;color:#666;"><?=xe($adminCompany)?> | Generado: <?=$fechaHoy?></p>
+    <p style="font-size:10px;color:#666;"><?=xe($adminCompany)?> | Generado: <?=$fechaHoy?></p>
   </div>
 </div>
 
