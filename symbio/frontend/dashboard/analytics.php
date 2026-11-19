@@ -26,7 +26,7 @@ $topFichas=safeAll("SELECT ft.name,ft.cost_per_portion,ft.pvp,ft.ratio_cost_inco
 $topRecetas=safeAll("SELECT name,net_cost_per_unit,net_unit,total_cost FROM base_recipes WHERE client_id=? AND is_active=1 AND net_cost_per_unit>0 ORDER BY net_cost_per_unit DESC LIMIT 5",[$clientId]);
 
 $mesActual=date('Y-m');
-$operativasStats=safeGet("SELECT COUNT(*) as total,SUM(CASE WHEN estado='completado' THEN 1 ELSE 0 END) as completadas FROM operativas_diarias WHERE client_id=? AND DATE_FORMAT(fecha,'%Y-%m')=?",[$clientId,$mesActual]);
+$operativasStats=safeGet("SELECT COUNT(*) as total,SUM(CASE WHEN estado='cerrada' THEN 1 ELSE 0 END) as completadas FROM operativas_diarias WHERE client_id=? AND DATE_FORMAT(fecha,'%Y-%m')=?",[$clientId,$mesActual]);
 $stockBajo=safeCount("SELECT COUNT(*) as cnt FROM semielaborados_stock WHERE client_id=? AND is_active=1 AND cantidad_minima>0 AND cantidad_disponible<cantidad_minima",[$clientId]);
 $alertasPendientes=safeCount("SELECT COUNT(*) as cnt FROM stock_alertas WHERE client_id=? AND leida=0",[$clientId]);
 $incidenciasAppcc=safeCount("SELECT COUNT(*) as cnt FROM appcc_registros WHERE client_id=? AND estado='incidencia' AND (accion_correctora IS NULL OR accion_correctora='')",[$clientId]);
@@ -41,4 +41,11 @@ $diasSinRegistros=max(0,min(date('d'),$diasMes)-$diasConReg);
 // Cartas con métricas
 $cartasConMetricas=safeAll("SELECT c.id,c.name,AVG(ft.cost_per_portion) as avg_coste,AVG(ft.pvp) as avg_pvp,AVG(ft.ratio_cost_income) as avg_fc,COUNT(ft.id) as total_fichas FROM cartas c JOIN carta_fichas cf ON cf.carta_id=c.id JOIN fichas_tecnicas ft ON ft.id=cf.ficha_id WHERE c.client_id=? AND c.is_active=1 AND ft.cost_per_portion>0 GROUP BY c.id,c.name ORDER BY c.name",[$clientId]);
 
-Response::success(['stats'=>$stats,'costStats'=>$costStats,'topFichas'=>$topFichas,'topRecetas'=>$topRecetas,'operativasStats'=>$operativasStats,'stockBajo'=>$stockBajo,'alertasPendientes'=>$alertasPendientes,'incidenciasAppcc'=>$incidenciasAppcc,'mesActual'=>$mesActual,'appccCumplimiento'=>$pctCumplimiento,'appccDiasSin'=>$diasSinRegistros,'appccDiasCon'=>$diasConReg,'cartasMetricas'=>$cartasConMetricas]);
+// Operativas de HOY por restaurante
+$hoy=date('Y-m-d');
+$operativasHoy=safeAll("SELECT od.restaurant_id,r.name as restaurant_name,od.estado,od.turno FROM operativas_diarias od LEFT JOIN restaurants r ON od.restaurant_id=r.id WHERE od.client_id=? AND od.fecha=? ORDER BY r.name,od.turno",[$clientId,$hoy]);
+
+// Roles de usuarios activos
+$rolesStats=safeAll("SELECT role,COUNT(*) as cnt FROM users WHERE client_id=? AND is_active=1 GROUP BY role ORDER BY cnt DESC",[$clientId]);
+
+Response::success(['stats'=>$stats,'costStats'=>$costStats,'topFichas'=>$topFichas,'topRecetas'=>$topRecetas,'operativasStats'=>$operativasStats,'stockBajo'=>$stockBajo,'alertasPendientes'=>$alertasPendientes,'incidenciasAppcc'=>$incidenciasAppcc,'mesActual'=>$mesActual,'appccCumplimiento'=>$pctCumplimiento,'appccDiasSin'=>$diasSinRegistros,'appccDiasCon'=>$diasConReg,'cartasMetricas'=>$cartasConMetricas,'operativasHoy'=>$operativasHoy,'rolesStats'=>$rolesStats]);

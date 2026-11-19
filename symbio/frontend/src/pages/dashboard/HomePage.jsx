@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Truck, Package, BookOpen, FileText, BookMarked, UtensilsCrossed, Users, CreditCard, AlertCircle, Building2, UserCheck, Smartphone, User, ShieldCheck, LayoutDashboard, Calculator, ClipboardList, TrendingUp, AlertTriangle, ChefHat, BarChart3, MessageCircle, ClipboardCheck } from 'lucide-react'
+import { Truck, Package, BookOpen, FileText, BookMarked, UtensilsCrossed, Users, CreditCard, AlertCircle, Building2, UserCheck, Smartphone, User, ShieldCheck, LayoutDashboard, Calculator, ClipboardList, TrendingUp, AlertTriangle, ChefHat, BarChart3, MessageCircle, ClipboardCheck, Clock, MinusCircle, CheckCircle2 } from 'lucide-react'
 import useAuthStore from '../../hooks/useAuthStore'
 import api from '../../utils/api'
 
@@ -13,12 +13,12 @@ export default function HomePage() {
   const [unreadChat, setUnreadChat] = useState(0)
   const [selectedCarta, setSelectedCarta] = useState('')
   const isSA = user?.role === 'superadmin'
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = ['admin','chef_ejecutivo','management'].includes(user?.role)
 
   useEffect(() => {
     if (!isSA) {
       api.get('/licenses/my-license').then(r => setLicense(r.data.license)).catch(() => {})
-      if (user?.role === 'admin') {
+      if (['admin','chef_ejecutivo','management'].includes(user?.role)) {
         api.get('/dashboard/analytics').then(r => setAnalytics(r.data)).catch(() => {})
         api.get('/chat/no_leidos').then(r => setUnreadChat(r.data?.no_leidos || 0)).catch(() => {})
       }
@@ -268,7 +268,7 @@ export default function HomePage() {
           {analytics.stats.users > 0 && (
             <div className="bg-white rounded-xl shadow-symbio p-4">
               <p className="font-semibold text-sm mb-3 flex items-center gap-2"><Users size={14} className="text-symbio-red" />Equipo activo</p>
-              <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="grid grid-cols-3 gap-3 text-center mb-3">
                 <div className="bg-symbio-beige rounded-lg p-3">
                   <p className="text-xl font-bold text-symbio-black">{analytics.stats.users}</p>
                   <p className="text-xs text-gray-500">Usuarios totales</p>
@@ -282,19 +282,91 @@ export default function HomePage() {
                   <p className="text-xs text-gray-500">{analytics.incidenciasAppcc === 0 ? 'APPCC al día' : 'Incidencias APPCC'}</p>
                 </div>
               </div>
+              {analytics.rolesStats?.length > 0 && (
+                <div className="flex flex-wrap gap-2 mt-3">
+                  {analytics.rolesStats.map(r => {
+                    const roleLabels = { admin: 'Admin', chef_ejecutivo: 'Chef Ejecutivo', management: 'Management', chef: 'Chef', staff: 'Staff' }
+                    const roleColors = { admin: 'bg-red-100 text-red-700', chef_ejecutivo: 'bg-orange-100 text-orange-700', management: 'bg-blue-100 text-blue-700', chef: 'bg-green-100 text-green-700', staff: 'bg-gray-100 text-gray-600' }
+                    return (
+                      <span key={r.role} className={`text-xs px-2 py-1 rounded-full font-medium ${roleColors[r.role] || 'bg-gray-100 text-gray-600'}`}>
+                        {roleLabels[r.role] || r.role}: {r.cnt}
+                      </span>
+                    )
+                  })}
+                </div>
+              )}
             </div>
           )}
 
-          {/* Operativas del mes */}
-          {analytics.operativasStats && (
+          {/* Operativas: banner hoy + progreso mensual */}
+          {(analytics.operativasStats || (analytics.operativasHoy || []).length > 0) && (
             <div className="bg-white rounded-xl shadow-symbio p-4">
-              <p className="font-semibold text-sm mb-2 flex items-center gap-2"><ClipboardList size={14} className="text-symbio-red" />Operativas este mes</p>
-              <div className="flex items-center gap-4">
-                <div className="flex-1 bg-gray-100 rounded-full h-3">
-                  <div className="bg-symbio-red h-3 rounded-full transition-all" style={{width: `${analytics.operativasStats.total > 0 ? Math.round((analytics.operativasStats.completadas/analytics.operativasStats.total)*100) : 0}%`}} />
-                </div>
-                <span className="text-sm font-semibold text-gray-700">{analytics.operativasStats.completadas||0}/{analytics.operativasStats.total||0}</span>
+              <div className="flex items-center justify-between mb-3">
+                <p className="font-semibold text-sm flex items-center gap-2">
+                  <ClipboardList size={14} className="text-symbio-red" />Operativas
+                </p>
+                <Link to="/dashboard/operativas" className="text-xs text-symbio-red hover:underline">Ver todas →</Link>
               </div>
+
+              {/* Banner hoy: agrupa por restaurant_name directamente */}
+              {(analytics.operativasHoy || []).length > 0 && (() => {
+                const grupos = {}
+                ;(analytics.operativasHoy || []).forEach(o => {
+                  const key = o.restaurant_id || o.restaurant_name
+                  if (!grupos[key]) grupos[key] = { name: o.restaurant_name || 'Sin nombre', ops: [] }
+                  grupos[key].ops.push(o)
+                })
+                return (
+                  <div className="space-y-1.5 mb-3">
+                    <p className="text-xs text-gray-400 uppercase tracking-wide mb-1">Hoy — {new Date().toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}</p>
+                    {Object.values(grupos).map((g, i) => {
+                      const hasCerrada = g.ops.some(o => o.estado === 'cerrada')
+                      const hasActiva = g.ops.some(o => o.estado === 'activa')
+                      const turnos = g.ops.map(o => o.turno).filter(Boolean).join(', ')
+                      let bgCls, icon, label
+                      if (hasCerrada && !hasActiva) {
+                        bgCls = 'bg-green-50 border-green-200 text-green-700'
+                        icon = <CheckCircle2 size={13} className="flex-shrink-0" />
+                        label = 'Cerrada'
+                      } else if (hasActiva) {
+                        bgCls = 'bg-blue-50 border-blue-200 text-blue-700'
+                        icon = <Clock size={13} className="flex-shrink-0" />
+                        label = 'Activa'
+                      } else {
+                        bgCls = 'bg-amber-50 border-amber-200 text-amber-700'
+                        icon = <MinusCircle size={13} className="flex-shrink-0" />
+                        label = 'Borrador'
+                      }
+                      return (
+                        <div key={i} className={`flex items-center justify-between rounded-lg border px-3 py-1.5 ${bgCls}`}>
+                          <div className="flex items-center gap-2 min-w-0">
+                            {icon}
+                            <span className="font-medium text-xs truncate">{g.name}</span>
+                            {turnos && <span className="text-xs opacity-60 hidden sm:inline">· {turnos}</span>}
+                          </div>
+                          <span className="text-xs font-semibold flex-shrink-0 ml-2">{label}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              })()}
+
+              {/* Progreso mensual */}
+              {analytics.operativasStats && (
+                <div>
+                  <p className="text-xs text-gray-400 uppercase tracking-wide mb-1.5">Este mes</p>
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1 bg-gray-100 rounded-full h-2.5">
+                      <div className="bg-symbio-red h-2.5 rounded-full transition-all" style={{width: `${analytics.operativasStats.total > 0 ? Math.round((analytics.operativasStats.completadas/analytics.operativasStats.total)*100) : 0}%`}} />
+                    </div>
+                    <span className="text-sm font-semibold text-gray-700 flex-shrink-0">
+                      {analytics.operativasStats.completadas||0}/{analytics.operativasStats.total||0}
+                      <span className="text-xs text-gray-400 ml-1">completadas</span>
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

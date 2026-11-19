@@ -1,4 +1,4 @@
-const CACHE_NAME = 'symbio-v51';
+const CACHE_NAME = 'symbio-v106';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
