@@ -38,7 +38,7 @@ if($method==='PUT'){
     $menu=$isSA?Database::get('SELECT * FROM menus_eventos WHERE id=? AND is_active=1',[$id]):Database::get('SELECT * FROM menus_eventos WHERE id=? AND client_id=? AND is_active=1',[$id,$clientId]);
     if(!$menu)Response::notFound('Menú no encontrado');
     $body=getBody();
-    Database::run("UPDATE menus_eventos SET restaurant_id=?,business_client_id=?,nombre_evento=?,fecha_evento=?,n_personas=?,lugar_evento=?,es_catering=?,coste_ingreso_comida=?,coste_ingreso_bebida=?,asignacion_bebidas=?,iva_alimentacion=?,iva_bebidas=?,descuento=?,pvp_recomendado=?,datos_adicionales=?,alergias_restricciones=?,cliente_nombre=?,cliente_cif=?,cliente_telefono=?,cliente_email=?,cliente_direccion=?,estado=?,estado_presupuesto=?,updated_at=NOW() WHERE id=?",
+    Database::run("UPDATE menus_eventos SET restaurant_id=?,business_client_id=?,nombre_evento=?,fecha_evento=?,n_personas=?,lugar_evento=?,es_catering=?,coste_ingreso_comida=?,coste_ingreso_bebida=?,asignacion_bebidas=?,iva_alimentacion=?,iva_bebidas=?,descuento=?,pvp_recomendado=?,datos_adicionales=?,alergias_restricciones=?,cliente_nombre=?,cliente_cif=?,cliente_telefono=?,cliente_email=?,cliente_direccion=?,estado_evento=?,estado_presupuesto=?,updated_at=NOW() WHERE id=?",
         [!empty($body['restaurantId'])?(int)$body['restaurantId']:$menu['restaurant_id'],
          !empty($body['businessClientId'])?(int)$body['businessClientId']:$menu['business_client_id'],
          sanitize($body['nombreEvento']??$menu['nombre_evento']),
@@ -60,7 +60,7 @@ if($method==='PUT'){
          sanitize($body['clienteTelefono']??$menu['cliente_telefono']??''),
          sanitize($body['clienteEmail']??$menu['cliente_email']??''),
          sanitize($body['clienteDireccion']??$menu['cliente_direccion']??''),
-         in_array($body['estado']??'',['activo','finalizado','cancelado'])?$body['estado']:($menu['estado']??'activo'),
+         in_array($body['estadoEvento']??'',['activo','finalizado','cancelado'])?$body['estadoEvento']:($menu['estado_evento']??'activo'),
          in_array($body['estadoPresupuesto']??'',['borrador','enviado','aceptado','rechazado'])?$body['estadoPresupuesto']:($menu['estado_presupuesto']??'borrador'),
          $id]);
     // Calcular y guardar pvp_recomendado
