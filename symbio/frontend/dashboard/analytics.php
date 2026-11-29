@@ -106,6 +106,76 @@ $timelineComposicion=safeAll("SELECT cf.carta_id,cf.created_at,
 
 
 // ── APPCC POR RESTAURANTE ─────────────────────────────────────────────────────
+// ── MENÚS DE EVENTOS CON MÉTRICAS ────────────────────────────────────────────
+$menuEventosKpi = safeAll("
+    SELECT
+        me.id,
+        me.nombre_evento,
+        me.fecha_evento,
+        me.n_personas,
+        me.estado,
+        me.estado_presupuesto,
+        me.pvp_recomendado,
+        me.restaurant_id,
+        r.name as restaurant_name,
+        COALESCE((
+            SELECT SUM(mc.coste_pax)
+            FROM menu_composicion mc
+            WHERE mc.menu_id = me.id
+        ) + COALESCE((
+            SELECT mcb.coste_aperitivo + mcb.coste_bebida
+            FROM menu_copa_bienvenida mcb
+            WHERE mcb.menu_id = me.id LIMIT 1
+        ), 0), 0) as coste_pax
+    FROM menus_eventos me
+    LEFT JOIN restaurants r ON me.restaurant_id = r.id
+    WHERE me.client_id = ? AND me.is_active = 1 AND me.estado = 'activo'
+    ORDER BY me.fecha_evento ASC
+", [$clientId]);
+
+$menuEventosStats = [
+    'total_activos'   => 0,
+    'pvp_total'       => 0.0,
+    'pvp_pax_medio'   => 0.0,
+    'coste_pax_medio' => 0.0,
+    'fc_medio'        => 0.0,
+    'menus'           => [],
+];
+$fcSum = 0; $fcCount = 0;
+foreach ($menuEventosKpi as $m) {
+    $nPax     = max(1, (int)($m['n_personas'] ?? 1));
+    $costePax = (float)($m['coste_pax'] ?? 0);
+    $pvpRec   = (float)($m['pvp_recomendado'] ?? 0);
+    $pvpTotal = $pvpRec * $nPax;
+    $fc = ($pvpRec > 0) ? round($costePax / $pvpRec * 100, 1) : 0;
+    $menuEventosStats['total_activos']++;
+    $menuEventosStats['pvp_total'] += $pvpTotal;
+    if ($fc > 0) { $fcSum += $fc; $fcCount++; }
+    $menuEventosStats['menus'][] = [
+        'id'                => (int)$m['id'],
+        'nombre_evento'     => $m['nombre_evento'],
+        'fecha_evento'      => $m['fecha_evento'],
+        'n_personas'        => $nPax,
+        'estado'            => $m['estado'],
+        'estado_presupuesto'=> $m['estado_presupuesto'],
+        'pvp_pax'           => round($pvpRec, 2),
+        'pvp_total'         => round($pvpTotal, 2),
+        'coste_pax'         => round($costePax, 2),
+        'fc'                => $fc,
+        'restaurant_name'   => $m['restaurant_name'],
+    ];
+}
+if ($menuEventosStats['total_activos'] > 0) {
+    $menuEventosStats['pvp_total']       = round($menuEventosStats['pvp_total'], 2);
+    $menuEventosStats['pvp_pax_medio']   = round(
+        array_sum(array_column($menuEventosStats['menus'], 'pvp_pax')) / $menuEventosStats['total_activos'], 2
+    );
+    $menuEventosStats['coste_pax_medio'] = round(
+        array_sum(array_column($menuEventosStats['menus'], 'coste_pax')) / $menuEventosStats['total_activos'], 2
+    );
+    $menuEventosStats['fc_medio'] = $fcCount > 0 ? round($fcSum / $fcCount, 1) : 0;
+}
+
 // Obtener todos los restaurantes activos del cliente
 $restaurantesActivos = safeAll("SELECT r.id, r.name, r.es_temporada, r.fecha_apertura_temporada, r.fecha_cierre_temporada FROM restaurants r WHERE r.client_id=? AND r.is_active=1 AND EXISTS (SELECT 1 FROM appcc_equipos ae WHERE ae.restaurant_id=r.id AND ae.activo=1) ORDER BY r.name", [$clientId]);
 
@@ -188,5 +258,6 @@ Response::success([
     'timelineRevisiones'=>$timelineRevisiones,
     'timelineStaff'=>$timelineStaff,
     'timelineComposicion'=>$timelineComposicion,
+    'menuEventosStats'=>$menuEventosStats,
     'appccPorRestaurante'=>$appccPorRestaurante,
 ]);

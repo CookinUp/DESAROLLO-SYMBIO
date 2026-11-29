@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Truck, Package, BookOpen, FileText, BookMarked, UtensilsCrossed, Users, CreditCard, AlertCircle, Building2, UserCheck, Smartphone, User, ShieldCheck, LayoutDashboard, Calculator, ClipboardList, TrendingUp, AlertTriangle, ChefHat, BarChart3, MessageCircle, ClipboardCheck, Clock, MinusCircle, CheckCircle2, RefreshCw, Plus, Search } from 'lucide-react'
+import { Truck, Package, BookOpen, FileText, BookMarked, UtensilsCrossed, Users, CreditCard, AlertCircle, Building2, UserCheck, Smartphone, User, ShieldCheck, LayoutDashboard, Calculator, ClipboardList, TrendingUp, AlertTriangle, ChefHat, BarChart3, MessageCircle, ClipboardCheck, Clock, MinusCircle, CheckCircle2, RefreshCw, Plus, Search, CalendarDays, Euro, Percent } from 'lucide-react'
 import useAuthStore from '../../hooks/useAuthStore'
 import api from '../../utils/api'
 
@@ -479,6 +479,80 @@ export default function HomePage() {
             </div>
             )
           })()}
+
+          {analytics.menuEventosStats && analytics.menuEventosStats.total_activos > 0 && user?.mod_events && (() => {
+            const mes = analytics.menuEventosStats
+            const fcColor = mes.fc_medio > 30 ? 'text-red-600' : mes.fc_medio > 25 ? 'text-amber-600' : 'text-green-600'
+            const estadoPresupuestoLabel = { borrador: 'Borrador', enviado: 'Enviado', aceptado: 'Aceptado', rechazado: 'Rechazado' }
+            const estadoPresupuestoCls = { borrador: 'bg-gray-100 text-gray-600', enviado: 'bg-blue-100 text-blue-700', aceptado: 'bg-green-100 text-green-700', rechazado: 'bg-red-100 text-red-600' }
+            return (
+            <div className="bg-white rounded-xl shadow-symbio p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <UtensilsCrossed size={16} className="text-orange-500" />
+                <h3 className="font-semibold text-sm text-gray-700">Menús de Eventos activos</h3>
+                <span className="ml-auto text-xs text-gray-400">{mes.total_activos} menú{mes.total_activos !== 1 ? 's' : ''}</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+                <div className="bg-orange-50 rounded-xl p-3 text-center">
+                  <p className="text-xs text-gray-400 mb-0.5">PVP total</p>
+                  <p className="text-lg font-bold text-symbio-black">{mes.pvp_total.toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}€</p>
+                </div>
+                <div className="bg-orange-50 rounded-xl p-3 text-center">
+                  <p className="text-xs text-gray-400 mb-0.5">PVP/pax medio</p>
+                  <p className="text-lg font-bold text-symbio-black">{mes.pvp_pax_medio.toFixed(2)}€</p>
+                </div>
+                <div className="bg-orange-50 rounded-xl p-3 text-center">
+                  <p className="text-xs text-gray-400 mb-0.5">Coste/pax medio</p>
+                  <p className="text-lg font-bold text-symbio-black">{mes.coste_pax_medio.toFixed(2)}€</p>
+                </div>
+                <div className={`rounded-xl p-3 text-center ${mes.fc_medio > 30 ? 'bg-red-50' : mes.fc_medio > 25 ? 'bg-amber-50' : 'bg-green-50'}`}>
+                  <p className="text-xs text-gray-400 mb-0.5">%FC medio</p>
+                  <p className={`text-lg font-bold ${fcColor}`}>{mes.fc_medio > 0 ? mes.fc_medio.toFixed(1) + '%' : '—'}</p>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {mes.menus.map(m => {
+                  const fcM = m.fc > 30 ? 'text-red-600' : m.fc > 25 ? 'text-amber-600' : 'text-green-600'
+                  const fechaEvento = m.fecha_evento ? new Date(m.fecha_evento).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+                  return (
+                    <Link key={m.id} to={`/dashboard/menus?id=${m.id}`} className="block border border-gray-100 hover:border-orange-200 rounded-xl p-3 transition-colors group">
+                      <div className="flex items-start justify-between gap-2 mb-1.5">
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-sm text-symbio-black truncate group-hover:text-orange-600 transition-colors">{m.nombre_evento || 'Sin nombre'}</p>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            {m.restaurant_name && <span className="text-xs text-gray-400 truncate">{m.restaurant_name}</span>}
+                            <span className="flex items-center gap-1 text-xs text-gray-400 flex-shrink-0">
+                              <CalendarDays size={11} />{fechaEvento}
+                            </span>
+                            <span className="text-xs text-gray-400 flex-shrink-0">{m.n_personas} pax</span>
+                          </div>
+                        </div>
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium flex-shrink-0 ${estadoPresupuestoCls[m.estado_presupuesto] || 'bg-gray-100 text-gray-600'}`}>
+                          {estadoPresupuestoLabel[m.estado_presupuesto] || m.estado_presupuesto}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 text-xs">
+                        <span className="flex items-center gap-1 text-gray-600"><Euro size={11} /><span className="font-semibold">{m.pvp_total.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}€</span> total</span>
+                        <span className="text-gray-400">·</span>
+                        <span className="text-gray-600">{m.pvp_pax.toFixed(2)}€/pax</span>
+                        <span className="text-gray-400">·</span>
+                        <span className="text-gray-600">{m.coste_pax.toFixed(2)}€ coste</span>
+                        {m.fc > 0 && <>
+                          <span className="text-gray-400">·</span>
+                          <span className={`font-semibold ${fcM}`}>{m.fc.toFixed(1)}% FC</span>
+                        </>}
+                      </div>
+                    </Link>
+                  )
+                })}
+              </div>
+              <Link to="/dashboard/menus" className="mt-3 flex items-center justify-center gap-1.5 text-xs text-orange-600 hover:text-orange-700 font-medium transition-colors">
+                Ver todos los menús →
+              </Link>
+            </div>
+            )
+          })()}
+
         </div>
       )}
 
