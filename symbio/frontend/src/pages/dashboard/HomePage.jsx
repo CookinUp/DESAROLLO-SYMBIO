@@ -488,20 +488,20 @@ export default function HomePage() {
             return (
             <div className="bg-white rounded-xl shadow-symbio p-4">
               <div className="flex items-center gap-2 mb-3">
-                <UtensilsCrossed size={16} className="text-orange-500" />
+                <UtensilsCrossed size={16} className="text-symbio-red" />
                 <h3 className="font-semibold text-sm text-gray-700">Menús de Eventos activos</h3>
                 <span className="ml-auto text-xs text-gray-400">{mes.total_activos} menú{mes.total_activos !== 1 ? 's' : ''}</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
-                <div className="bg-orange-50 rounded-xl p-3 text-center">
+                <div className="bg-[#f5f0eb] rounded-xl p-3 text-center">
                   <p className="text-xs text-gray-400 mb-0.5">PVP total</p>
                   <p className="text-lg font-bold text-symbio-black">{mes.pvp_total.toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}€</p>
                 </div>
-                <div className="bg-orange-50 rounded-xl p-3 text-center">
+                <div className="bg-[#f5f0eb] rounded-xl p-3 text-center">
                   <p className="text-xs text-gray-400 mb-0.5">PVP/pax medio</p>
                   <p className="text-lg font-bold text-symbio-black">{mes.pvp_pax_medio.toFixed(2)}€</p>
                 </div>
-                <div className="bg-orange-50 rounded-xl p-3 text-center">
+                <div className="bg-[#f5f0eb] rounded-xl p-3 text-center">
                   <p className="text-xs text-gray-400 mb-0.5">Coste/pax medio</p>
                   <p className="text-lg font-bold text-symbio-black">{mes.coste_pax_medio.toFixed(2)}€</p>
                 </div>
@@ -515,10 +515,10 @@ export default function HomePage() {
                   const fcM = m.fc > 30 ? 'text-red-600' : m.fc > 25 ? 'text-amber-600' : 'text-green-600'
                   const fechaEvento = m.fecha_evento ? new Date(m.fecha_evento).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
                   return (
-                    <Link key={m.id} to={`/dashboard/menus?id=${m.id}`} className="block border border-gray-100 hover:border-orange-200 rounded-xl p-3 transition-colors group">
+                    <Link key={m.id} to={`/dashboard/menus?id=${m.id}`} className="block border border-gray-100 hover:border-[#c8a882] rounded-xl p-3 transition-colors group">
                       <div className="flex items-start justify-between gap-2 mb-1.5">
                         <div className="flex-1 min-w-0">
-                          <p className="font-semibold text-sm text-symbio-black truncate group-hover:text-orange-600 transition-colors">{m.nombre_evento || 'Sin nombre'}</p>
+                          <p className="font-semibold text-sm text-symbio-black truncate group-hover:text-symbio-red transition-colors">{m.nombre_evento || 'Sin nombre'}</p>
                           <div className="flex items-center gap-2 mt-0.5">
                             {m.restaurant_name && <span className="text-xs text-gray-400 truncate">{m.restaurant_name}</span>}
                             <span className="flex items-center gap-1 text-xs text-gray-400 flex-shrink-0">
@@ -546,7 +546,7 @@ export default function HomePage() {
                   )
                 })}
               </div>
-              <Link to="/dashboard/menus" className="mt-3 flex items-center justify-center gap-1.5 text-xs text-orange-600 hover:text-orange-700 font-medium transition-colors">
+              <Link to="/dashboard/menus" className="mt-3 flex items-center justify-center gap-1.5 text-xs text-symbio-red hover:text-symbio-red font-medium transition-colors">
                 Ver todos los menús →
               </Link>
             </div>
