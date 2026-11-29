@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Truck, Package, BookOpen, FileText, BookMarked, UtensilsCrossed, Users, CreditCard, AlertCircle, Building2, UserCheck, Smartphone, User, ShieldCheck, LayoutDashboard, Calculator, ClipboardList, TrendingUp, AlertTriangle, ChefHat, BarChart3, MessageCircle, ClipboardCheck, Clock, MinusCircle, CheckCircle2 } from 'lucide-react'
+import { Truck, Package, BookOpen, FileText, BookMarked, UtensilsCrossed, Users, CreditCard, AlertCircle, Building2, UserCheck, Smartphone, User, ShieldCheck, LayoutDashboard, Calculator, ClipboardList, TrendingUp, AlertTriangle, ChefHat, BarChart3, MessageCircle, ClipboardCheck, Clock, MinusCircle, CheckCircle2, RefreshCw, Plus, Search } from 'lucide-react'
 import useAuthStore from '../../hooks/useAuthStore'
 import api from '../../utils/api'
 
@@ -11,27 +11,30 @@ export default function HomePage() {
   const [loadingStats, setLoadingStats] = useState(true)
   const [analytics, setAnalytics] = useState(null)
   const [unreadChat, setUnreadChat] = useState(0)
-  const [selectedCarta, setSelectedCarta] = useState('')
+  const [filtroRestEquipo, setFiltroRestEquipo] = useState('todos')
+  const [filtroRestOperativas, setFiltroRestOperativas] = useState('todos')
+  const [filtroRestCartas, setFiltroRestCartas] = useState('todos')
+  const [filtroRestAppcc, setFiltroRestAppcc] = useState('todos')
+
   const isSA = user?.role === 'superadmin'
   const isAdmin = ['admin','chef_ejecutivo','management'].includes(user?.role)
 
   useEffect(() => {
     if (!isSA) {
       api.get('/licenses/my-license').then(r => setLicense(r.data.license)).catch(() => {})
-      if (['admin','chef_ejecutivo','management'].includes(user?.role)) {
+      if (isAdmin) {
         api.get('/dashboard/analytics').then(r => setAnalytics(r.data)).catch(() => {})
         api.get('/chat/no_leidos').then(r => setUnreadChat(r.data?.no_leidos || 0)).catch(() => {})
       }
-      Promise.allSettled([
-        user?.mod_suppliers ? api.get('/suppliers', { params: { limit: 1, type: 'own' } }) : Promise.resolve(null),
-        user?.mod_products ? api.get('/products', { params: { limit: 1, type: 'own' } }) : Promise.resolve(null),
-        user?.mod_recipes ? api.get('/base-recipes', { params: { limit: 1 } }) : Promise.resolve(null),
-        user?.mod_recipes ? api.get('/fichas', { params: { limit: 1 } }) : Promise.resolve(null),
-        api.get('/restaurants', { params: { limit: 1 } }),
-        user?.mod_menus_carta ? api.get('/cartas', { params: { limit: 1 } }) : Promise.resolve(null),
-        user?.mod_events ? api.get('/menus', { params: { limit: 1 } }) : Promise.resolve(null),
-        user?.mod_clients ? api.get('/business-clients', { params: { limit: 1 } }) : Promise.resolve(null),
-      ]).then(([sup, prod, rec, fic, rest, cart, menu, cli]) => {
+      const pSup = user?.mod_suppliers ? api.get('/suppliers', { params: { limit: 1, type: 'own' } }) : Promise.resolve(null)
+      const pProd = user?.mod_products ? api.get('/products', { params: { limit: 1, type: 'own' } }) : Promise.resolve(null)
+      const pRec = user?.mod_recipes ? api.get('/base-recipes', { params: { limit: 1 } }) : Promise.resolve(null)
+      const pFic = user?.mod_recipes ? api.get('/fichas', { params: { limit: 1 } }) : Promise.resolve(null)
+      const pRest = api.get('/restaurants', { params: { limit: 1 } })
+      const pCart = user?.mod_menus_carta ? api.get('/cartas', { params: { limit: 1 } }) : Promise.resolve(null)
+      const pMenu = user?.mod_events ? api.get('/menus', { params: { limit: 1 } }) : Promise.resolve(null)
+      const pCli = user?.mod_clients ? api.get('/business-clients', { params: { limit: 1 } }) : Promise.resolve(null)
+      Promise.allSettled([pSup, pProd, pRec, pFic, pRest, pCart, pMenu, pCli]).then(([sup, prod, rec, fic, rest, cart, menu, cli]) => {
         setStats({
           suppliers: sup?.value?.data?.total ?? 0,
           products: prod?.value?.data?.total ?? 0,
@@ -92,14 +95,11 @@ export default function HomePage() {
         <div className={`w-11 h-11 rounded-xl ${color} flex items-center justify-center group-hover:scale-110 transition-transform flex-shrink-0`}>
           <Icon size={20} className="text-white" />
         </div>
-        {stat !== null && stat !== undefined && !loadingStats && (
+        {(stat !== null && stat !== undefined && !loadingStats) && (
           <div className="text-right">
             <p className="text-2xl font-bold text-symbio-black leading-none">{stat}</p>
             <p className="text-xs text-gray-400 mt-0.5">{statLabel}</p>
           </div>
-        )}
-        {loadingStats && stat !== null && stat !== undefined && (
-          <div className="w-6 h-6 spinner" />
         )}
       </div>
       <div>
@@ -111,10 +111,11 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6 animate-fade-in">
+
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-symbio-black">Bienvenido, {user?.firstName || user?.first_name} 👋</h1>
         <p className="text-gray-500 mt-1 text-sm">
-          {isSA ? 'Panel SuperAdmin — CookinUp' : `${user?.planName || user?.plan_name || 'Demo'} · ${new Date().toLocaleDateString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}`}
+          {isSA ? 'Panel SuperAdmin — CookinUp' : (user?.planName || user?.plan_name || 'Demo') + ' · ' + new Date().toLocaleDateString('es-ES')}
         </p>
       </div>
 
@@ -122,10 +123,10 @@ export default function HomePage() {
         <div className={`card border-l-4 ${st.border || 'border-gray-300'} py-3`}>
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div className="flex items-center gap-3">
-              <AlertCircle size={18} className="text-gray-400 flex-shrink-0" />
+              <span className={`badge ${st.cls}`}>{st.label}</span>
               <div>
-                <p className="font-semibold text-symbio-black text-sm">{license.plan_name} <span className={`${st.cls} ml-1`}>{st.label}</span></p>
-                {license.status === 'demo' && <p className="text-xs text-gray-500">{Math.max(0, Math.ceil((new Date(license.demo_ends_at) - new Date()) / 86400000))} días restantes de demo</p>}
+                <p className="font-semibold text-sm text-symbio-black">{license.plan_name}</p>
+                {license.status === 'demo' && <p className="text-xs text-gray-500">{Math.max(0, Math.ceil((new Date(license.demo_ends_at) - new Date()) * 0.000011574))} días restantes de demo</p>}
                 {license.status === 'grace_period' && <p className="text-xs text-orange-600">Modo solo lectura — renueva tu licencia</p>}
               </div>
             </div>
@@ -136,50 +137,61 @@ export default function HomePage() {
 
       {isSA && (
         <div>
-          <div className="flex items-center gap-2 mb-3"><ShieldCheck size={16} className="text-symbio-red" /><h2 className="font-semibold text-sm text-gray-700 uppercase tracking-wide">Panel SuperAdmin</h2></div>
+          <div className="flex items-center gap-2 mb-3">
+            <ShieldCheck size={16} className="text-symbio-red" />
+            <h2 className="font-semibold text-sm text-gray-700 uppercase tracking-wide">Panel SuperAdmin</h2>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             {saCards.map(card => <ModuleCard key={card.to} {...card} stat={null} statLabel="" />)}
           </div>
         </div>
       )}
 
-      {/* Dashboard Analytics - solo para admin */}
       {isAdmin && analytics && (
         <div className="space-y-4">
-          <h2 className="font-semibold text-sm text-gray-700 uppercase tracking-wide flex items-center gap-2"><BarChart3 size={14} className="text-symbio-red" />Analytics</h2>
-          
-          {/* Alertas activas */}
+          <h2 className="font-semibold text-sm text-gray-700 uppercase tracking-wide flex items-center gap-2">
+            <BarChart3 size={14} className="text-symbio-red" />Analytics
+          </h2>
+
           {(analytics.stockBajo > 0 || analytics.alertasPendientes > 0 || analytics.incidenciasAppcc > 0) && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {analytics.stockBajo > 0 && (
                 <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-center gap-3">
                   <AlertTriangle size={18} className="text-red-500 flex-shrink-0" />
-                  <div><p className="font-semibold text-red-700 text-sm">{analytics.stockBajo} productos</p><p className="text-xs text-red-500">bajo stock mínimo</p></div>
+                  <div>
+                    <p className="font-semibold text-red-700 text-sm">{analytics.stockBajo} productos</p>
+                    <p className="text-xs text-red-500">bajo stock mínimo</p>
+                  </div>
                 </div>
               )}
               {analytics.alertasPendientes > 0 && (
                 <div className="bg-orange-50 border border-orange-200 rounded-xl p-3 flex items-center gap-3">
                   <AlertCircle size={18} className="text-orange-500 flex-shrink-0" />
-                  <div><p className="font-semibold text-orange-700 text-sm">{analytics.alertasPendientes} alertas</p><p className="text-xs text-orange-500">pendientes de revisar</p></div>
+                  <div>
+                    <p className="font-semibold text-orange-700 text-sm">{analytics.alertasPendientes} alertas</p>
+                    <p className="text-xs text-orange-500">pendientes de revisar</p>
+                  </div>
                 </div>
               )}
               {analytics.incidenciasAppcc > 0 && (
                 <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-3 flex items-center gap-3">
                   <AlertTriangle size={18} className="text-yellow-600 flex-shrink-0" />
-                  <div><p className="font-semibold text-yellow-700 text-sm">{analytics.incidenciasAppcc} incidencias</p><p className="text-xs text-yellow-600">APPCC sin resolver</p></div>
+                  <div>
+                    <p className="font-semibold text-yellow-700 text-sm">{analytics.incidenciasAppcc} incidencias</p>
+                    <p className="text-xs text-yellow-600">APPCC sin resolver</p>
+                  </div>
                 </div>
               )}
             </div>
           )}
 
-          {/* KPIs principales */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-white rounded-xl shadow-symbio p-4 text-center">
-              <p className="text-2xl font-bold text-symbio-red">{analytics.stats.restaurants}</p>
+              <p className="text-2xl font-bold text-symbio-red">{analytics.stats?.restaurants ?? 0}</p>
               <p className="text-xs text-gray-500 mt-1">Restaurantes</p>
             </div>
             <div className="bg-white rounded-xl shadow-symbio p-4 text-center">
-              <p className="text-2xl font-bold text-symbio-red">{analytics.stats.users}</p>
+              <p className="text-2xl font-bold text-symbio-red">{analytics.stats?.users ?? 0}</p>
               <p className="text-xs text-gray-500 mt-1">Usuarios activos</p>
             </div>
             <div className={`rounded-xl shadow-symbio p-4 text-center ${analytics.incidenciasAppcc > 0 ? 'bg-red-50' : 'bg-white'}`}>
@@ -191,184 +203,282 @@ export default function HomePage() {
               <p className="text-xs text-gray-500 mt-1">Cumplimiento APPCC</p>
               {analytics.appccDiasSin > 0 && <p className="text-xs text-orange-500">{analytics.appccDiasSin} días sin registros</p>}
             </div>
-            <div className={`rounded-xl shadow-symbio p-4 text-center ${analytics.stockBajo > 0 ? 'bg-orange-50' : 'bg-white'}`}>
-              <p className={`text-2xl font-bold ${analytics.stockBajo > 0 ? 'text-orange-600' : 'text-green-600'}`}>{analytics.stockBajo}</p>
-              <p className="text-xs text-gray-500 mt-1">Stock bajo mínimo</p>
-            </div>
           </div>
 
-          {/* Métricas económicas por carta */}
-          {(analytics.cartasMetricas?.length > 0 || analytics.costStats?.total > 0) && (
+          {analytics.appccPorRestaurante && analytics.appccPorRestaurante.length > 0 && (() => {
+            const restAppcc = [...new Set(analytics.appccPorRestaurante.map(r => r.restaurant_name || 'Sin restaurante'))]
+            const mostrarFiltroAppcc = restAppcc.length > 1
+            const appccFiltrado = filtroRestAppcc === 'todos'
+              ? analytics.appccPorRestaurante
+              : analytics.appccPorRestaurante.filter(r => (r.restaurant_name || 'Sin restaurante') === filtroRestAppcc)
+            return (
             <div className="bg-white rounded-xl shadow-symbio p-4">
-              <p className="font-semibold text-sm mb-2 flex items-center gap-2"><TrendingUp size={14} className="text-symbio-red" />Métricas económicas</p>
-              {analytics.cartasMetricas?.length > 0 && (
-                <select value={selectedCarta} onChange={e => setSelectedCarta(e.target.value)} className="input-field w-full text-xs py-1 mb-3">
-                  <option value="">Todas las fichas</option>
-                  {analytics.cartasMetricas.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
-              )}
-              {(() => {
-                const carta = selectedCarta ? analytics.cartasMetricas?.find(c => String(c.id) === String(selectedCarta)) : null
-                const coste = carta ? carta.avg_coste : analytics.costStats?.avg_coste_pax
-                const pvp = carta ? carta.avg_pvp : analytics.costStats?.avg_pvp
-                const fc = carta ? carta.avg_fc : analytics.costStats?.avg_food_cost
-                const total = carta ? carta.total_fichas : analytics.costStats?.total
-                return (
-                  <div className="grid grid-cols-3 gap-4 text-center">
-                    <div>
-                      <p className="text-xl font-bold text-green-600">{parseFloat(coste||0).toFixed(2)} €</p>
-                      <p className="text-xs text-gray-500">Coste medio/pax</p>
-                    </div>
-                    <div>
-                      <p className="text-xl font-bold text-symbio-red">{parseFloat(pvp||0).toFixed(2)} €</p>
-                      <p className="text-xs text-gray-500">PVP medio</p>
-                    </div>
-                    <div>
-                      <p className="text-xl font-bold text-blue-600">{parseFloat(fc||0).toFixed(1)}%</p>
-                      <p className="text-xs text-gray-500">Food cost medio</p>
-                    </div>
-                  </div>
-                )
-              })()}
-              {selectedCarta && <p className="text-xs text-gray-400 mt-2 text-center">{analytics.cartasMetricas?.find(c=>String(c.id)===String(selectedCarta))?.total_fichas} fichas en esta carta</p>}
-            </div>
-          )}
-
-          {/* Top fichas más costosas */}
-          {(analytics.topFichas?.length > 0 || analytics.cartasMetricas?.length > 0) && (
-            <div className="bg-white rounded-xl shadow-symbio p-4">
-              <p className="font-semibold text-sm mb-2 flex items-center gap-2"><ChefHat size={14} className="text-symbio-red" />Top 5 fichas por coste/pax</p>
-              {analytics.cartasMetricas?.length > 0 && (
-                <select value={selectedCarta} onChange={e => setSelectedCarta(e.target.value)} className="input-field w-full text-xs py-1 mb-3">
-                  <option value="">Todas las cartas</option>
-                  {analytics.cartasMetricas.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+              <div className="flex items-center gap-2 mb-3">
+                <ShieldCheck size={16} className="text-green-600" />
+                <h3 className="font-semibold text-sm text-gray-700">APPCC por restaurante</h3>
+              </div>
+              {mostrarFiltroAppcc && (
+                <div className="flex flex-wrap gap-1.5 mb-3">
+                  <button onClick={() => setFiltroRestAppcc('todos')} className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors ${filtroRestAppcc === 'todos' ? 'bg-symbio-red text-white' : 'bg-gray-100 text-gray-600 hover:bg-red-50 hover:text-symbio-red'}`}>Todos</button>
+                  {restAppcc.map(rest => (
+                    <button key={rest} onClick={() => setFiltroRestAppcc(rest)} className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors truncate max-w-[120px] ${filtroRestAppcc === rest ? 'bg-symbio-red text-white' : 'bg-gray-100 text-gray-600 hover:bg-red-50 hover:text-symbio-red'}`}>{rest}</button>
+                  ))}
+                </div>
               )}
               <div className="space-y-2">
-                {(() => {
-                  const fichas = selectedCarta
-                    ? (analytics.topFichas || []).filter(f => f.carta_id && String(f.carta_id) === String(selectedCarta))
-                    : (analytics.topFichas || [])
-                  if (fichas.length === 0) return <p className="text-xs text-gray-400 italic text-center py-2">Sin fichas con coste calculado en esta carta</p>
-                  return fichas.slice(0,5).map((f, i) => (
-                    <div key={i} className="flex items-center justify-between text-sm">
-                      <span className="truncate flex-1 text-gray-700">{f.name}</span>
-                      <div className="flex items-center gap-3 flex-shrink-0 ml-2">
-                        <span className="text-green-600 font-semibold">{parseFloat(f.cost_per_portion||0).toFixed(2)} €/pax</span>
-                        <span className="text-symbio-red font-semibold">{parseFloat(f.pvp||0).toFixed(2)} € PVP</span>
-                      </div>
-                    </div>
-                  ))
-                })()}
-              </div>
-            </div>
-          )}
-
-          {/* Actividad reciente de usuarios */}
-          {analytics.stats.users > 0 && (
-            <div className="bg-white rounded-xl shadow-symbio p-4">
-              <p className="font-semibold text-sm mb-3 flex items-center gap-2"><Users size={14} className="text-symbio-red" />Equipo activo</p>
-              <div className="grid grid-cols-3 gap-3 text-center mb-3">
-                <div className="bg-symbio-beige rounded-lg p-3">
-                  <p className="text-xl font-bold text-symbio-black">{analytics.stats.users}</p>
-                  <p className="text-xs text-gray-500">Usuarios totales</p>
-                </div>
-                <div className="bg-symbio-beige rounded-lg p-3">
-                  <p className="text-xl font-bold text-symbio-black">{analytics.stats.restaurants}</p>
-                  <p className="text-xs text-gray-500">Restaurantes</p>
-                </div>
-                <div className="bg-symbio-beige rounded-lg p-3">
-                  <p className="text-xl font-bold text-green-600">{analytics.incidenciasAppcc === 0 ? '✅' : analytics.incidenciasAppcc}</p>
-                  <p className="text-xs text-gray-500">{analytics.incidenciasAppcc === 0 ? 'APPCC al día' : 'Incidencias APPCC'}</p>
-                </div>
-              </div>
-              {analytics.rolesStats?.length > 0 && (
-                <div className="flex flex-wrap gap-2 mt-3">
-                  {analytics.rolesStats.map(r => {
-                    const roleLabels = { admin: 'Admin', chef_ejecutivo: 'Chef Ejecutivo', management: 'Management', chef: 'Chef', staff: 'Staff' }
-                    const roleColors = { admin: 'bg-red-100 text-red-700', chef_ejecutivo: 'bg-orange-100 text-orange-700', management: 'bg-blue-100 text-blue-700', chef: 'bg-green-100 text-green-700', staff: 'bg-gray-100 text-gray-600' }
-                    return (
-                      <span key={r.role} className={`text-xs px-2 py-1 rounded-full font-medium ${roleColors[r.role] || 'bg-gray-100 text-gray-600'}`}>
-                        {roleLabels[r.role] || r.role}: {r.cnt}
-                      </span>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Operativas: banner hoy + progreso mensual */}
-          {(analytics.operativasStats || (analytics.operativasHoy || []).length > 0) && (
-            <div className="bg-white rounded-xl shadow-symbio p-4">
-              <div className="flex items-center justify-between mb-3">
-                <p className="font-semibold text-sm flex items-center gap-2">
-                  <ClipboardList size={14} className="text-symbio-red" />Operativas
-                </p>
-                <Link to="/dashboard/operativas" className="text-xs text-symbio-red hover:underline">Ver todas →</Link>
-              </div>
-
-              {/* Banner hoy: agrupa por restaurant_name directamente */}
-              {(analytics.operativasHoy || []).length > 0 && (() => {
-                const grupos = {}
-                ;(analytics.operativasHoy || []).forEach(o => {
-                  const key = o.restaurant_id || o.restaurant_name
-                  if (!grupos[key]) grupos[key] = { name: o.restaurant_name || 'Sin nombre', ops: [] }
-                  grupos[key].ops.push(o)
-                })
-                return (
-                  <div className="space-y-1.5 mb-3">
-                    <p className="text-xs text-gray-400 uppercase tracking-wide mb-1">Hoy — {new Date().toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}</p>
-                    {Object.values(grupos).map((g, i) => {
-                      const hasCerrada = g.ops.some(o => o.estado === 'cerrada')
-                      const hasActiva = g.ops.some(o => o.estado === 'activa')
-                      const turnos = g.ops.map(o => o.turno).filter(Boolean).join(', ')
-                      let bgCls, icon, label
-                      if (hasCerrada && !hasActiva) {
-                        bgCls = 'bg-green-50 border-green-200 text-green-700'
-                        icon = <CheckCircle2 size={13} className="flex-shrink-0" />
-                        label = 'Cerrada'
-                      } else if (hasActiva) {
-                        bgCls = 'bg-blue-50 border-blue-200 text-blue-700'
-                        icon = <Clock size={13} className="flex-shrink-0" />
-                        label = 'Activa'
-                      } else {
-                        bgCls = 'bg-amber-50 border-amber-200 text-amber-700'
-                        icon = <MinusCircle size={13} className="flex-shrink-0" />
-                        label = 'Borrador'
-                      }
-                      return (
-                        <div key={i} className={`flex items-center justify-between rounded-lg border px-3 py-1.5 ${bgCls}`}>
-                          <div className="flex items-center gap-2 min-w-0">
-                            {icon}
-                            <span className="font-medium text-xs truncate">{g.name}</span>
-                            {turnos && <span className="text-xs opacity-60 hidden sm:inline">· {turnos}</span>}
-                          </div>
-                          <span className="text-xs font-semibold flex-shrink-0 ml-2">{label}</span>
+                {appccFiltrado.map(r => {
+                  const esTemporadaInactiva = r.es_temporada && !r.en_temporada
+                  const colorCumpl = r.cumplimiento >= 80 ? 'text-green-600' : r.cumplimiento >= 50 ? 'text-amber-600' : 'text-red-600'
+                  const bgCumpl = r.cumplimiento >= 80 ? 'bg-green-50' : r.cumplimiento >= 50 ? 'bg-amber-50' : 'bg-red-50'
+                  return (
+                    <div key={r.restaurant_id} className={`rounded-lg p-3 ${esTemporadaInactiva ? 'bg-gray-50 opacity-60' : bgCumpl}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          <span className="font-medium text-sm text-gray-800 truncate">{r.restaurant_name}</span>
+                          {esTemporadaInactiva && <span className="text-xs bg-gray-200 text-gray-500 px-1.5 py-0.5 rounded-full flex-shrink-0">Fuera temporada</span>}
+                          {r.es_temporada && r.en_temporada && <span className="text-xs bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full flex-shrink-0">Temporada</span>}
                         </div>
-                      )
-                    })}
-                  </div>
-                )
-              })()}
-
-              {/* Progreso mensual */}
-              {analytics.operativasStats && (
-                <div>
-                  <p className="text-xs text-gray-400 uppercase tracking-wide mb-1.5">Este mes</p>
-                  <div className="flex items-center gap-3">
-                    <div className="flex-1 bg-gray-100 rounded-full h-2.5">
-                      <div className="bg-symbio-red h-2.5 rounded-full transition-all" style={{width: `${analytics.operativasStats.total > 0 ? Math.round((analytics.operativasStats.completadas/analytics.operativasStats.total)*100) : 0}%`}} />
+                        <div className="flex items-center gap-3 flex-shrink-0">
+                          {r.incidencias > 0 && (
+                            <span className="flex items-center gap-1 text-xs font-semibold text-red-600">
+                              <AlertTriangle size={12} />
+                              {r.incidencias}
+                            </span>
+                          )}
+                          <span className={`text-sm font-bold ${colorCumpl}`}>{r.cumplimiento}%</span>
+                          {r.dias_sin_reg > 0 && !esTemporadaInactiva && (
+                            <span className="text-xs text-orange-500">{r.dias_sin_reg}d sin reg.</span>
+                          )}
+                          {r.cierre_cerrado && <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full">Cerrado</span>}
+                        </div>
+                      </div>
+                      {!esTemporadaInactiva && r.tiene_registros && (
+                        <div className="mt-1.5 h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                          <div className={`h-full rounded-full transition-all ${r.cumplimiento >= 80 ? 'bg-green-500' : r.cumplimiento >= 50 ? 'bg-amber-500' : 'bg-red-500'}`} style={{width: `${r.cumplimiento}%`}} />
+                        </div>
+                      )}
                     </div>
-                    <span className="text-sm font-semibold text-gray-700 flex-shrink-0">
-                      {analytics.operativasStats.completadas||0}/{analytics.operativasStats.total||0}
-                      <span className="text-xs text-gray-400 ml-1">completadas</span>
-                    </span>
-                  </div>
+                  )
+                })}
+              </div>
+            </div>
+            )
+          })()}
+
+          {analytics.operativasStats && (
+            <div className="bg-white rounded-xl shadow-symbio p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <ClipboardList size={16} className="text-indigo-600" />
+                <h3 className="font-semibold text-sm text-gray-700">Operativas — este mes</h3>
+              </div>
+              <div className="flex items-center gap-4">
+                <div className="text-center flex-1">
+                  <p className="text-2xl font-bold text-symbio-black">{analytics.operativasStats.total ?? 0}</p>
+                  <p className="text-xs text-gray-400">Total</p>
                 </div>
-              )}
+                <div className="text-center flex-1">
+                  <p className={`text-2xl font-bold ${analytics.operativasStats.completadas > 0 ? 'text-green-600' : 'text-gray-400'}`}>{analytics.operativasStats.completadas ?? 0}</p>
+                  <p className="text-xs text-gray-400">Cerradas</p>
+                </div>
+                <div className="text-center flex-1">
+                  <p className={`text-2xl font-bold ${(analytics.operativasStats.total - analytics.operativasStats.completadas) > 0 ? 'text-amber-600' : 'text-gray-400'}`}>{(analytics.operativasStats.total ?? 0) - (analytics.operativasStats.completadas ?? 0)}</p>
+                  <p className="text-xs text-gray-400">Pendientes</p>
+                </div>
+                {analytics.operativasStats.total > 0 && (
+                  <div className="text-center flex-1">
+                    <p className={`text-2xl font-bold ${Math.round(analytics.operativasStats.completadas/analytics.operativasStats.total*100) >= 80 ? 'text-green-600' : 'text-amber-600'}`}>
+                      {Math.round((analytics.operativasStats.completadas ?? 0) / (analytics.operativasStats.total ?? 1) * 100)}%
+                    </p>
+                    <p className="text-xs text-gray-400">Completado</p>
+                  </div>
+                )}
+              </div>
             </div>
           )}
+
+          {analytics.operativasHoy && analytics.operativasHoy.length > 0 && (() => {
+            // Restaurantes únicos con operativas hoy
+            const restOps = [...new Set(analytics.operativasHoy.map(op => op.restaurant_name || 'Sin restaurante'))]
+            const mostrarFiltroOps = restOps.length > 1
+            // Agrupar por restaurante con filtro
+            const opsFiltradas = filtroRestOperativas === 'todos'
+              ? analytics.operativasHoy
+              : analytics.operativasHoy.filter(op => (op.restaurant_name || 'Sin restaurante') === filtroRestOperativas)
+            const opsAgrupadas = opsFiltradas.reduce((acc, op) => {
+              const key = op.restaurant_name || 'Sin restaurante'
+              if (!acc[key]) acc[key] = { total: 0, cerradas: 0 }
+              acc[key].total++
+              if (op.estado === 'cerrada') acc[key].cerradas++
+              return acc
+            }, {})
+            return (
+            <div className="bg-white rounded-xl shadow-symbio p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <ClipboardList size={16} className="text-indigo-600" />
+                <h3 className="font-semibold text-sm text-gray-700">Operativas hoy</h3>
+              </div>
+              {mostrarFiltroOps && (
+                <div className="flex flex-wrap gap-1.5 mb-3">
+                  <button onClick={() => setFiltroRestOperativas('todos')} className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors ${filtroRestOperativas === 'todos' ? 'bg-symbio-red text-white' : 'bg-gray-100 text-gray-600 hover:bg-red-50 hover:text-symbio-red'}`}>Todos</button>
+                  {restOps.map(rest => (
+                    <button key={rest} onClick={() => setFiltroRestOperativas(rest)} className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors truncate max-w-[120px] ${filtroRestOperativas === rest ? 'bg-symbio-red text-white' : 'bg-gray-100 text-gray-600 hover:bg-red-50 hover:text-symbio-red'}`}>{rest}</button>
+                  ))}
+                </div>
+              )}
+              <div className="space-y-2">
+                {Object.entries(opsAgrupadas).map(([rest, data]) => (
+                  <div key={rest} className="flex items-center justify-between text-sm">
+                    <span className="text-gray-600 truncate flex-1">{rest}</span>
+                    <div className="flex items-center gap-2 ml-2">
+                      <span className={`text-xs font-semibold ${data.cerradas === data.total ? 'text-green-600' : data.cerradas > 0 ? 'text-amber-600' : 'text-gray-400'}`}>
+                        {data.cerradas}/{data.total}
+                      </span>
+                      {data.cerradas === data.total
+                        ? <CheckCircle2 size={14} className="text-green-500" />
+                        : data.cerradas > 0
+                          ? <Clock size={14} className="text-amber-500" />
+                          : <MinusCircle size={14} className="text-gray-300" />
+                      }
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            )
+          })()}
+
+          {analytics.rolesStats && analytics.rolesStats.length > 0 && (() => {
+            // Obtener restaurantes únicos con usuarios
+            const restEquipo = analytics.rolesPorRestaurante
+              ? [...new Set(analytics.rolesPorRestaurante.map(r => r.restaurant_name || 'Sin restaurante'))]
+              : []
+            const mostrarFiltroEquipo = restEquipo.length > 1
+            // Filtrar roles por restaurante seleccionado
+            const rolesFiltrados = filtroRestEquipo === 'todos'
+              ? analytics.rolesStats
+              : (() => {
+                  const usersRest = (analytics.rolesPorRestaurante || []).filter(r => (r.restaurant_name || 'Sin restaurante') === filtroRestEquipo)
+                  const roleCounts = {}
+                  usersRest.forEach(r => { roleCounts[r.role] = (roleCounts[r.role] || 0) + parseInt(r.cnt) })
+                  return Object.entries(roleCounts).map(([role, cnt]) => ({ role, cnt }))
+                })()
+            const totalEquipo = rolesFiltrados.reduce((s, r) => s + parseInt(r.cnt), 0)
+            return (
+            <div className="bg-white rounded-xl shadow-symbio p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <Users size={16} className="text-purple-600" />
+                <h3 className="font-semibold text-sm text-gray-700">Equipo activo</h3>
+                <span className="ml-auto text-xs text-gray-400">{totalEquipo} usuarios</span>
+              </div>
+              {mostrarFiltroEquipo && (
+                <div className="flex flex-wrap gap-1.5 mb-3">
+                  <button onClick={() => setFiltroRestEquipo('todos')} className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors ${filtroRestEquipo === 'todos' ? 'bg-symbio-red text-white' : 'bg-gray-100 text-gray-600 hover:bg-red-50 hover:text-symbio-red'}`}>Todos</button>
+                  {restEquipo.map(rest => (
+                    <button key={rest} onClick={() => setFiltroRestEquipo(rest)} className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors truncate max-w-[120px] ${filtroRestEquipo === rest ? 'bg-symbio-red text-white' : 'bg-gray-100 text-gray-600 hover:bg-red-50 hover:text-symbio-red'}`}>{rest}</button>
+                  ))}
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {rolesFiltrados.map(r => {
+                  const roleLabels = { admin: 'Admin', chef_ejecutivo: 'Chef Ejec.', management: 'Management', chef: 'Chef', staff: 'Staff' }
+                  const roleColors = { admin: 'bg-red-100 text-red-700', chef_ejecutivo: 'bg-orange-100 text-orange-700', management: 'bg-blue-100 text-blue-700', chef: 'bg-green-100 text-green-700', staff: 'bg-gray-100 text-gray-600' }
+                  return (
+                    <span key={r.role} className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium ${roleColors[r.role] || 'bg-gray-100 text-gray-600'}`}>
+                      {roleLabels[r.role] || r.role} <span className="font-bold">{r.cnt}</span>
+                    </span>
+                  )
+                })}
+              </div>
+            </div>
+            )
+          })()}
+
+          {analytics.cartasActivas && analytics.cartasActivas.length > 0 && (() => {
+            const restCartas = [...new Set(analytics.cartasActivas.map(c => c.restaurant_name || 'Sin restaurante'))]
+            const mostrarFiltroCartas = restCartas.length >= 1
+            const cartasFiltradas = filtroRestCartas === 'todos'
+              ? analytics.cartasActivas
+              : analytics.cartasActivas.filter(c => (c.restaurant_name || 'Sin restaurante') === filtroRestCartas)
+            return (
+            <div className="bg-white rounded-xl shadow-symbio p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <BookMarked size={16} className="text-amber-600" />
+                <h3 className="font-semibold text-sm text-gray-700">Cartas en vigor</h3>
+                <span className="ml-auto text-xs text-gray-400">{cartasFiltradas.length} carta{cartasFiltradas.length !== 1 ? 's' : ''}</span>
+              </div>
+              {mostrarFiltroCartas && (
+                <div className="flex flex-wrap gap-1.5 mb-3">
+                  <button onClick={() => setFiltroRestCartas('todos')} className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors ${filtroRestCartas === 'todos' ? 'bg-symbio-red text-white' : 'bg-gray-100 text-gray-600 hover:bg-red-50 hover:text-symbio-red'}`}>Todos</button>
+                  {restCartas.map(rest => (
+                    <button key={rest} onClick={() => setFiltroRestCartas(rest)} className={`text-xs px-2.5 py-1 rounded-full font-medium transition-colors truncate max-w-[120px] ${filtroRestCartas === rest ? 'bg-symbio-red text-white' : 'bg-gray-100 text-gray-600 hover:bg-red-50 hover:text-symbio-red'}`}>{rest}</button>
+                  ))}
+                </div>
+              )}
+              <div className="space-y-3">
+                {cartasFiltradas.map(carta => {
+                  const metrica = analytics.cartasConMetricas?.find(m => m.id === carta.id)
+                  const ultimaRevision = analytics.timelineRevisiones?.find(r => r.carta_id === carta.id)
+                  const cambiosComp = analytics.timelineComposicion?.find(c => c.carta_id === carta.id)
+                  const staffRev = analytics.timelineStaff?.find(s => s.carta_id === carta.id)
+                  return (
+                    <div key={carta.id} className="border border-gray-100 rounded-xl p-3">
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-sm text-symbio-black truncate">{carta.name}</p>
+                          {carta.restaurant_name && <p className="text-xs text-gray-400">{carta.restaurant_name}</p>}
+                        </div>
+                        <span className={`text-xs rounded-full px-2 py-0.5 flex-shrink-0 ${carta.es_temporada ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-green-50 text-green-700 border border-green-200'}`}>
+                          {carta.es_temporada ? 'Temporada' : 'Permanente'}
+                        </span>
+                      </div>
+                      {metrica && (
+                        <div className="grid grid-cols-3 gap-2 mb-2">
+                          <div className="text-center bg-gray-50 rounded-lg p-1.5">
+                            <p className="text-xs text-gray-400">FC medio</p>
+                            <p className={`text-sm font-bold ${parseFloat(metrica.avg_fc) > 28 ? 'text-red-600' : parseFloat(metrica.avg_fc) > 25 ? 'text-amber-600' : 'text-green-600'}`}>
+                              {parseFloat(metrica.avg_fc).toFixed(1)}%
+                            </p>
+                          </div>
+                          <div className="text-center bg-gray-50 rounded-lg p-1.5">
+                            <p className="text-xs text-gray-400">PVP medio</p>
+                            <p className="text-sm font-bold text-symbio-black">{parseFloat(metrica.avg_pvp).toFixed(2)}€</p>
+                          </div>
+                          <div className="text-center bg-gray-50 rounded-lg p-1.5">
+                            <p className="text-xs text-gray-400">Fichas</p>
+                            <p className="text-sm font-bold text-symbio-black">{metrica.total_fichas}</p>
+                          </div>
+                        </div>
+                      )}
+                      {ultimaRevision && (
+                        <div className="flex items-center gap-2 text-xs text-gray-500 mb-1.5">
+                          <TrendingUp size={12} className="text-blue-500 flex-shrink-0" />
+                          <span>BCG: {new Date(ultimaRevision.fecha_revision).toLocaleDateString('es-ES')}</span>
+                          {ultimaRevision.estrellas > 0 && <span className="text-yellow-600">⭐{ultimaRevision.estrellas}</span>}
+                          {ultimaRevision.perros > 0 && <span className="text-red-500">🐕{ultimaRevision.perros}</span>}
+                        </div>
+                      )}
+                      {cambiosComp && (
+                        <div className="flex items-center gap-2 text-xs text-gray-500 mb-1.5">
+                          <RefreshCw size={12} className="text-purple-500 flex-shrink-0" />
+                          <span>{cambiosComp.cambios} cambio{cambiosComp.cambios !== 1 ? 's' : ''} en composición</span>
+                        </div>
+                      )}
+                      {staffRev && (
+                        <div className="flex items-center gap-2 text-xs text-gray-500">
+                          <Users size={12} className="text-orange-500 flex-shrink-0" />
+                          <span>Staff: {staffRev.recomendacion === 'aumentar' ? '⬆️ Aumentar' : staffRev.recomendacion === 'reducir' ? '⬇️ Reducir' : '✅ Óptimo'}</span>
+                        </div>
+                      )}
+                      {!metrica && !ultimaRevision && !cambiosComp && !staffRev && (
+                        <p className="text-xs text-gray-400 italic">Sin análisis recientes</p>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+            )
+          })()}
         </div>
       )}
 
@@ -390,7 +500,6 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Sección de ayuda */}
       <div className="bg-symbio-black rounded-xl p-5 text-white">
         <div className="flex items-center gap-3 mb-4">
           <div className="w-10 h-10 rounded-xl bg-symbio-red flex items-center justify-center flex-shrink-0">
@@ -402,24 +511,21 @@ export default function HomePage() {
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <a href="/guia-rapida.html" target="_blank" rel="noopener noreferrer"
-            className="flex items-center gap-3 bg-white/10 hover:bg-white/20 rounded-xl p-4 transition-colors group">
+          <a href="/guia-rapida.html" target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 bg-white bg-opacity-10 hover:bg-opacity-20 rounded-xl p-4 transition-colors group">
             <span className="text-2xl">📱</span>
             <div>
               <p className="font-semibold text-sm group-hover:text-symbio-red transition-colors">Guía rápida</p>
               <p className="text-xs text-gray-400">Primeros pasos y funciones clave</p>
             </div>
           </a>
-          <a href="/manual.html" target="_blank" rel="noopener noreferrer"
-            className="flex items-center gap-3 bg-white/10 hover:bg-white/20 rounded-xl p-4 transition-colors group">
+          <a href="/manual.html" target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 bg-white bg-opacity-10 hover:bg-opacity-20 rounded-xl p-4 transition-colors group">
             <span className="text-2xl">📖</span>
             <div>
               <p className="font-semibold text-sm group-hover:text-symbio-red transition-colors">Manual completo</p>
               <p className="text-xs text-gray-400">Todos los módulos explicados</p>
             </div>
           </a>
-          <a href="mailto:soporte@cookinup.es"
-            className="flex items-center gap-3 bg-white/10 hover:bg-white/20 rounded-xl p-4 transition-colors group">
+          <a href="mailto:soporte@cookinup.es" className="flex items-center gap-3 bg-white bg-opacity-10 hover:bg-opacity-20 rounded-xl p-4 transition-colors group">
             <span className="text-2xl">✉️</span>
             <div>
               <p className="font-semibold text-sm group-hover:text-symbio-red transition-colors">Soporte técnico</p>
@@ -428,6 +534,7 @@ export default function HomePage() {
           </a>
         </div>
       </div>
+
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus, Search, Edit2, Trash2, X, ChevronLeft, ChevronRight, FileText, Copy, Leaf, Star, Camera, BookOpen, ClipboardList, AlertTriangle, Utensils, Download } from 'lucide-react'
+import { Plus, Search, Edit2, Trash2, X, ChevronLeft, ChevronRight, FileText, Copy, Leaf, Star, Camera, BookOpen, ClipboardList, AlertTriangle, Utensils, Download, Upload, CheckCircle, AlertCircle, TrendingUp } from 'lucide-react'
 import { useForm, Controller } from 'react-hook-form'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
@@ -65,13 +65,16 @@ export default function FichasTecnicasPage() {
   const [search, setSearch] = useState('')
   const [filterPartida, setFilterPartida] = useState('')
   const [filterRestaurant, setFilterRestaurant] = useState('')
+  const [filterFoodCost, setFilterFoodCost] = useState('')
+  const [historialModal, setHistorialModal] = useState(null)
+  const [historialData, setHistorialData] = useState([])
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(null)
   const [activeTab, setActiveTab] = useState('ficha')
   const [saving, setSaving] = useState(false)
   const limit = 25
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = ['admin','chef_ejecutivo','management'].includes(user?.role)
   const isChef = user?.role === 'chef'
   const isStaff = user?.role === 'staff'
   const canEdit = isAdmin || isChef  // admin y chef pueden crear/editar
@@ -86,6 +89,12 @@ export default function FichasTecnicasPage() {
   const [fichaAllergens, setFichaAllergens] = useState([])
   const [photoFile, setPhotoFile] = useState(null)
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
+  const [importModal, setImportModal] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [importedRecipe, setImportedRecipe] = useState(null)
+  const [importSaving, setImportSaving] = useState(false)
+  const [allRecipes, setAllRecipes] = useState([])
+  const [selectedRecipeIdx, setSelectedRecipeIdx] = useState(0)
 
   const { register, handleSubmit, reset, watch, setValue, control, formState: { errors } } = useForm({ shouldUnregister: false })
   const watchRatio = watch('ratioCostIncome', 0)
@@ -93,6 +102,7 @@ export default function FichasTecnicasPage() {
   const watchVat = watch('vatRate', 10)
   const watchNonFood = watch('nonFoodCost', 0)
   const watchComplexity = watch('complexityPoints', 1)
+  const watchPvpDeseado = watch('pvpDeseado', 0)
 
   // Complejidad sugerida calculada en tiempo real
   const complejidadSugerida = calcularComplejidadSugerida({
@@ -116,8 +126,15 @@ export default function FichasTecnicasPage() {
   }
 
   // Abrir ficha directamente si viene desde receta base via query param ?openId=X
+  // O abrir modal de importación si viene ?openImport=1
   useEffect(() => {
     const openId = searchParams.get('openId')
+    const openImport = searchParams.get('openImport')
+    if (openImport === '1') {
+      setImportModal(true); setImportedRecipe(null)
+      setSearchParams({})
+      return
+    }
     if (!openId) return
     api.get(`/fichas/${openId}`).then(r => {
       const ficha = r.data?.ficha || r.data?.recipe
@@ -138,7 +155,7 @@ export default function FichasTecnicasPage() {
   useEffect(() => { load() }, [load])
 
   const openCreate = () => {
-    reset({ portions: 1, ratioCostIncome: 25, vatRate: 10, nonFoodCost: 0, complexityPoints: 1, season: 'TODO EL AÑO', isVegan: false, noOfficialAllergens: false })
+    reset({ portions: 1, ratioCostIncome: 25, vatRate: 10, nonFoodCost: 0, complexityPoints: 1, pvpDeseado: 0, season: 'TODO EL AÑO', isVegan: false, isVegetarian: false, noOfficialAllergens: false })
     setIngredients([]); setBaseRecipes([]); setMiseEnPlace([]); setAppcc([]); setCalcResult(null)
     setActiveTab('ficha'); setModal('create')
   }
@@ -155,9 +172,9 @@ export default function FichasTecnicasPage() {
         year: d.year || '', portions: d.portions || 1, restaurantId: d.restaurant_id || '',
         partidaId: d.partida_id || '', composition: d.composition || '',
         elaboration: d.elaboration || '', vajilla: d.vajilla || '',
-        tempService: d.temp_service || '', ratioCostIncome: d.ratio_cost_income || 25,
+        tempService: d.temp_service || '', ratioCostIncome: d.ratio_cost_income || 25, pvpDeseado: d.pvp_deseado || 0,
         nonFoodCost: d.non_food_cost || 0, complexityPoints: d.complexity_points || 1,
-        vatRate: d.vat_rate ?? 10, isVegan: !!d.is_vegan,
+        vatRate: d.vat_rate ?? 10, isVegan: !!d.is_vegan, isVegetarian: !!d.is_vegetarian,
         fechaCreacion: d.fecha_creacion || new Date().toISOString().slice(0,10),
         noOfficialAllergens: !!d.no_official_allergens, notes: d.notes || ''
       })
@@ -193,9 +210,9 @@ export default function FichasTecnicasPage() {
       reset({
         name: f.name || '', nameEn: f.name_en || '', season: f.season || 'TODO EL AÑO',
         year: f.year || '', portions: f.portions || 1, restaurantId: f.restaurant_id || '',
-        partidaId: f.partida_id || '', ratioCostIncome: f.ratio_cost_income || 25,
+        partidaId: f.partida_id || '', ratioCostIncome: f.ratio_cost_income || 25, pvpDeseado: f.pvp_deseado || 0,
         nonFoodCost: f.non_food_cost || 0, complexityPoints: f.complexity_points || 1,
-        vatRate: f.vat_rate ?? 10, isVegan: !!f.is_vegan, noOfficialAllergens: !!f.no_official_allergens,
+        vatRate: f.vat_rate ?? 10, isVegan: !!f.is_vegan, isVegetarian: !!f.is_vegetarian, noOfficialAllergens: !!f.no_official_allergens,
         fechaCreacion: f.fecha_creacion || new Date().toISOString().slice(0,10)
       })
     }
@@ -228,7 +245,11 @@ export default function FichasTecnicasPage() {
       const gross = waste > 0 ? qty / (1 - waste / 100) : qty
       return s + (gross * uc)
     }, 0) + extraNF
-    return { total: total.toFixed(2), cpp: cpp.toFixed(2), pvp: pvp.toFixed(2), pvpVat: pvpVat.toFixed(2), grossMargin: (pvp - cpp).toFixed(2), nfCost: nfCost.toFixed(2) }
+    // FC real basado en PVP deseado
+    const pvpDeseado = parseFloat(watchPvpDeseado) || 0
+    const fcRealDeseado = pvpDeseado > 0 && cpp > 0 ? (cpp / pvpDeseado * 100) : 0
+    const margenDeseado = pvpDeseado > 0 ? (pvpDeseado - cpp) : 0
+    return { total: total.toFixed(2), cpp: cpp.toFixed(2), pvp: pvp.toFixed(2), pvpVat: pvpVat.toFixed(2), grossMargin: (pvp - cpp).toFixed(2), nfCost: nfCost.toFixed(2), fcRealDeseado: fcRealDeseado.toFixed(1), margenDeseado: margenDeseado.toFixed(2), pvpDeseado: pvpDeseado.toFixed(2) }
   }
 
   const addIngredient = (type = 'product') => {
@@ -267,7 +288,29 @@ export default function FichasTecnicasPage() {
       // Auto-fill al seleccionar subreceta
       if (field === 'subRecipeId' && value) {
         const br = (meta.base_recipes || []).find(b => b.id == value)
-        if (br) { updated[idx].ingredientName = br.name; updated[idx].unit = br.net_unit || ''; updated[idx].unitCost = parseFloat(br.net_cost_per_unit) || 0; updated[idx].productId = '' }
+        if (br) {
+          updated[idx].ingredientName = br.name
+          updated[idx].unit = br.net_unit || ''
+          updated[idx].unitCost = parseFloat(br.net_cost_per_unit) || 0
+          updated[idx].productId = ''
+          // Actualizar alérgenos en tiempo real desde los datos de la subreceta
+          if (br.allergens && br.allergens.length > 0) {
+            setFichaAllergens(prev => {
+              const merged = [...prev]
+              br.allergens.forEach(a => {
+                const existing = merged.find(e => e.allergen_id === a.allergen_id)
+                if (!existing) {
+                  merged.push(a)
+                } else {
+                  if (a.contains) existing.contains = 1
+                  else if (a.traces && !existing.contains) existing.traces = 1
+                  else if (a.may_contain && !existing.contains && !existing.traces) existing.may_contain = 1
+                }
+              })
+              return [...merged]
+            })
+          }
+        }
       }
       // Recalcular coste línea
       const qty = parseFloat(updated[idx].quantity) || 0
@@ -320,9 +363,11 @@ export default function FichasTecnicasPage() {
         vajilla: data.vajilla || '',
         tempService: data.tempService || '',
         ratioCostIncome: parseFloat(data.ratioCostIncome) || 0,
+        pvpDeseado: parseFloat(data.pvpDeseado) || 0,
         nonFoodCost: parseFloat(data.nonFoodCost) || 0,
         complexityPoints: parseInt(data.complexityPoints) || parseInt(watchComplexity) || 1,
         isVegan: data.isVegan ? 1 : 0,
+        isVegetarian: data.isVegetarian ? 1 : 0,
         noOfficialAllergens: data.noOfficialAllergens ? 1 : 0,
         notes: data.notes || '',
         vatRate: parseFloat(data.vatRate) || 10,
@@ -397,6 +442,54 @@ export default function FichasTecnicasPage() {
     catch (err) { toast.error(err.response?.data?.error || 'Error al duplicar') }
   }
 
+  const handleImportFile = async (e) => {
+    const file = e.target.files[0]
+    if (!file) { toast.error('No se seleccionó ningún archivo'); return }
+    if (file.size === 0) { toast.error('El archivo está vacío'); return }
+    setImporting(true); setImportedRecipe(null)
+    try {
+      // Leer el archivo como ArrayBuffer para asegurar que los datos están disponibles
+      const arrayBuffer = await file.arrayBuffer()
+      const blob = new Blob([arrayBuffer], { type: file.type })
+      const fd = new FormData()
+      fd.append('file', blob, file.name)
+      const token = localStorage.getItem('accessToken')
+      const res = await fetch('/api/import/recipes-v2?action=parse', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
+        body: fd
+      })
+      const text = await res.text()
+      console.log('Response:', text.substring(0, 200))
+      if (!text) throw new Error('Respuesta vacía del servidor')
+      const data = JSON.parse(text)
+      if (!res.ok) throw new Error(data.error || 'Error al procesar')
+      const recipe = data.recipe
+      if (recipe.all_recipes && recipe.all_recipes.length > 1) {
+        setAllRecipes(recipe.all_recipes)
+        setSelectedRecipeIdx(0)
+        setImportedRecipe(recipe.all_recipes[0])
+        toast.success(`${recipe.total_recipes} recetas detectadas en el documento`)
+      } else {
+        setAllRecipes([])
+        setImportedRecipe(recipe)
+        toast.success(`Receta extraída: ${recipe.name || 'Sin nombre'}`)
+      }
+    } catch (err) { toast.error(err.message || 'Error al procesar el archivo') }
+    finally { setImporting(false) }
+  }
+
+  const handleImportSave = async (type) => {
+    if (!importedRecipe) return
+    setImportSaving(true)
+    try {
+      await api.post('/import/recipes-v2?action=save', { recipe: importedRecipe, type })
+      toast.success(type === 'ficha' ? 'Ficha técnica creada' : 'Receta base creada')
+      setImportModal(false); setImportedRecipe(null); load()
+    } catch (err) { toast.error(err.response?.data?.error || 'Error al guardar') }
+    finally { setImportSaving(false) }
+  }
+
   const uploadPhoto = async (fichaId, file) => {
     const fileToUpload = file || photoFile
     if (!fileToUpload || !fichaId) return
@@ -427,6 +520,18 @@ export default function FichasTecnicasPage() {
     document.body.removeChild(a)
   }
 
+  const loadHistorial = async (fichaId, nombre) => {
+    try {
+      const r = await api.get('/fichas/' + fichaId + '/historial-costes')
+      setHistorialData(r.data.historial || [])
+      setHistorialModal({ fichaId, nombre })
+    } catch(e) {
+      // Si no existe el endpoint aún, mostrar modal vacío
+      setHistorialData([])
+      setHistorialModal({ fichaId, nombre })
+    }
+  }
+
   const pvpCalc = calcPvp()
   const tabs = [
     { id: 'ficha', label: 'Ficha', icon: FileText },
@@ -439,6 +544,7 @@ export default function FichasTecnicasPage() {
   ]
 
   return (
+    <>
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
       <div className="flex items-start justify-between flex-wrap gap-3">
@@ -448,6 +554,7 @@ export default function FichasTecnicasPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {canEdit && <button onClick={openCreate} className="btn-primary btn-sm"><Plus size={15} />Nueva Ficha</button>}
+          {canEdit && <button onClick={() => { setImportModal(true); setImportedRecipe(null) }} className="btn-secondary btn-sm"><Upload size={15} />Importar receta</button>}
         </div>
       </div>
 
@@ -460,6 +567,13 @@ export default function FichasTecnicasPage() {
         <select value={filterPartida} onChange={e => { setFilterPartida(e.target.value); setPage(1) }} className="input-field w-auto">
           <option value="">Todas las partidas</option>
           {meta.partidas.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <select value={filterFoodCost} onChange={e => { setFilterFoodCost(e.target.value); setPage(1) }} className="input-field w-auto">
+          <option value="">Food cost: todos</option>
+          <option value="ok">✓ Dentro del objetivo</option>
+          <option value="warning">↑ Ligeramente alto</option>
+          <option value="alert">⚠️ Muy alto</option>
+          <option value="nodata">Sin datos de coste</option>
         </select>
         {meta.restaurants.length > 0 && (
           <select value={filterRestaurant} onChange={e => { setFilterRestaurant(e.target.value); setPage(1) }} className="input-field w-auto">
@@ -479,13 +593,32 @@ export default function FichasTecnicasPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {fichas.map(f => (
-              <div key={f.id} className="bg-white rounded-xl shadow-symbio overflow-hidden hover:shadow-symbio-lg transition-shadow">
+            {fichas.filter(f => {
+              if (!filterFoodCost) return true
+              const ratio = parseFloat(f.ratio_cost_income) || 0
+              const pvpRefFilter = parseFloat(f.pvp_deseado) > 0 ? parseFloat(f.pvp_deseado) : parseFloat(f.pvp)
+              const realRatio = f.cost_per_portion > 0 && pvpRefFilter > 0 ? (parseFloat(f.cost_per_portion) / pvpRefFilter * 100) : 0
+              if (filterFoodCost === 'nodata') return realRatio === 0
+              if (filterFoodCost === 'ok') return realRatio > 0 && ratio > 0 && realRatio <= ratio
+              if (filterFoodCost === 'warning') return realRatio > 0 && ratio > 0 && realRatio > ratio && realRatio <= ratio * 1.2
+              if (filterFoodCost === 'alert') return realRatio > 0 && ratio > 0 && realRatio > ratio * 1.2
+              return true
+            }).map(f => (
+              <div key={f.id} className={`bg-white rounded-xl shadow-symbio overflow-hidden hover:shadow-symbio-lg transition-shadow border-t-4 ${(() => {
+                  const r = parseFloat(f.ratio_cost_income) || 0
+                  const pvpR = parseFloat(f.pvp_deseado) > 0 ? parseFloat(f.pvp_deseado) : parseFloat(f.pvp)
+                  const fc = f.cost_per_portion > 0 && pvpR > 0 ? (parseFloat(f.cost_per_portion) / pvpR * 100) : 0
+                  if (fc === 0 || r === 0) return 'border-gray-200'
+                  if (fc > r * 1.2) return 'border-red-400'
+                  if (fc > r) return 'border-amber-400'
+                  return 'border-green-400'
+                })()}`}>
                 <div className="relative h-36 bg-symbio-beige-dark overflow-hidden cursor-pointer" onClick={() => openEdit(f)}>
                   {f.photo_url && <img src={f.photo_url} alt={f.name} className="w-full h-full object-cover" />}
                   {!f.photo_url && <div className="absolute inset-0 flex items-center justify-center text-gray-300"><Camera size={32} /></div>}
                   <div className="absolute top-2 left-2 flex gap-1 flex-wrap">
-                    {!!f.is_vegan && <span className="bg-green-500 text-white text-xs px-1.5 py-0.5 rounded-full">🌱</span>}
+                    {!!f.is_vegan && <span className="bg-green-500 text-white text-xs px-1.5 py-0.5 rounded-full" title="Vegano">🌱</span>}
+                    {!!f.is_vegetarian && <span className="bg-lime-500 text-white text-xs px-1.5 py-0.5 rounded-full" title="Vegetariano">🥦</span>}
                     {f.partida_name && <span className="bg-black/60 text-white text-xs px-1.5 py-0.5 rounded-full truncate max-w-[100px]">{f.partida_name}</span>}
                   </div>
                   <div className="absolute bottom-2 right-2"><ComplexityDots value={f.complexity_points} /></div>
@@ -505,7 +638,27 @@ export default function FichasTecnicasPage() {
                     </div>
                     <div className="text-center">
                       <p className="text-xs text-gray-400">Ratio</p>
-                      <p className="text-xs font-bold text-gray-700">{f.ratio_cost_income > 0 ? `${f.ratio_cost_income}%` : '—'}</p>
+                      {(() => {
+                        const ratio = parseFloat(f.ratio_cost_income) || 0
+                        // Usar PVP deseado si existe, si no usar PVP calculado por ratio
+                        const pvpRef = parseFloat(f.pvp_deseado) > 0 ? parseFloat(f.pvp_deseado) : parseFloat(f.pvp)
+                        const realRatio = f.cost_per_portion > 0 && pvpRef > 0 ? (parseFloat(f.cost_per_portion) / pvpRef * 100) : 0
+                        const overTarget = realRatio > 0 && ratio > 0 && realRatio > ratio
+                        const highAlert = realRatio > 0 && ratio > 0 && realRatio > ratio * 1.2
+                        return (
+                          <div className="flex flex-col gap-0.5">
+                            {realRatio > 0 ? (
+                              <span className={`text-xs font-bold px-1.5 py-0.5 rounded-full text-center ${highAlert ? 'bg-red-100 text-red-700' : overTarget ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'}`}>
+                                FC {realRatio.toFixed(1)}% {highAlert ? '⚠️' : overTarget ? '↑' : '✓'}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-gray-400 px-1">Sin PVP</span>
+                            )}
+                            <p className="text-xs text-gray-400 text-center">Obj: {ratio > 0 ? `${ratio}%` : '—'}</p>
+                            {parseFloat(f.pvp_deseado) > 0 && <p className="text-xs text-gray-400 text-center">PVP: {parseFloat(f.pvp_deseado).toFixed(2)}€</p>}
+                          </div>
+                        )
+                      })()} 
                     </div>
                   </div>
                   <div className="flex gap-1">
@@ -513,6 +666,7 @@ export default function FichasTecnicasPage() {
                     <ObtenerRecetaMenu onExport={(mode, fontSize) => openPdf(f.id, mode, fontSize)} />
                     {canEdit && <>
                       <button onClick={() => duplicateFicha(f.id)} className="btn-outline btn-sm" title="Duplicar"><Copy size={12} /></button>
+                      <button onClick={() => loadHistorial(f.id, f.name)} className="btn-outline btn-sm" title="Historial de costes"><TrendingUp size={12} /></button>
                       <button onClick={() => deleteFicha(f.id)} className="btn-danger btn-sm"><Trash2 size={12} /></button>
                     </>}
                   </div>
@@ -647,13 +801,28 @@ export default function FichasTecnicasPage() {
                     <label className="label">Notas</label>
                     <textarea {...register('notes')} rows={2} className="input-field" placeholder="Notas adicionales..." />
                   </div>
+                  {/* Opciones dietéticas */}
+                  <div className="flex flex-wrap gap-4 pt-2">
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input type="checkbox" {...register('isVegan')} className="w-4 h-4 accent-green-500" />
+                      <span className="text-sm font-medium text-gray-700">🌱 Vegano</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input type="checkbox" {...register('isVegetarian')} className="w-4 h-4 accent-lime-500" />
+                      <span className="text-sm font-medium text-gray-700">🥦 Vegetariano</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input type="checkbox" {...register('noOfficialAllergens')} className="w-4 h-4 accent-symbio-red" />
+                      <span className="text-sm font-medium text-gray-700">Sin alérgenos oficiales</span>
+                    </label>
+                  </div>
                 </div>
               )}
 
               {/* TAB: ESCANDALLO */}
               {activeTab === 'escandallo' && (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3 bg-gray-50 rounded-xl p-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-3 bg-gray-50 rounded-xl p-3">
                     <div>
                       <label className="label text-xs">Ratio food cost (%)</label>
                       <input type="number" step="0.01" {...register('ratioCostIncome')} className="input-field text-sm" placeholder="25" />
@@ -669,6 +838,11 @@ export default function FichasTecnicasPage() {
                     <div>
                       <label className="label text-xs">Nº personas</label>
                       <input type="number" {...register('portions')} className="input-field text-sm" placeholder="10" />
+                    </div>
+                    <div>
+                      <label className="label text-xs">PVP deseado (€)</label>
+                      <input type="number" step="0.01" {...register('pvpDeseado')} className="input-field text-sm" placeholder="0.00" />
+                      <p className="text-xs text-gray-400 mt-0.5">Precio real de venta</p>
                     </div>
                   </div>
                   <div className="flex gap-2 flex-wrap">
@@ -745,6 +919,41 @@ export default function FichasTecnicasPage() {
                       <div><p className="text-xs text-gray-400">Coste/Persona</p><p className="font-bold text-green-400">{pvpCalc.cpp} €</p></div>
                       <div><p className="text-xs text-gray-400">PVP Sugerido</p><p className="font-bold text-symbio-red-light">{pvpCalc.pvp} €</p></div>
                       <div><p className="text-xs text-gray-400">PVP + IVA</p><p className="font-bold text-symbio-red-light">{pvpCalc.pvpVat} €</p></div>
+                      {parseFloat(pvpCalc.pvpDeseado) > 0 && (() => {
+                        const fcReal = parseFloat(pvpCalc.fcRealDeseado)
+                        const fcObj = parseFloat(watchRatio) || 0
+                        const ok = fcReal > 0 && fcObj > 0 && fcReal <= fcObj
+                        const warn = fcReal > 0 && fcObj > 0 && fcReal > fcObj && fcReal <= fcObj * 1.2
+                        const alert = fcReal > 0 && fcObj > 0 && fcReal > fcObj * 1.2
+                        const pvpIva = (parseFloat(pvpCalc.pvpDeseado) * (1 + (parseFloat(watchVat)||10)/100)).toFixed(2)
+                        return (
+                          <div className={`col-span-2 sm:col-span-5 mt-2 p-3 rounded-xl border-2 ${ok ? 'border-green-300 bg-green-50' : warn ? 'border-yellow-300 bg-yellow-50' : alert ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white'}`}>
+                            <p className="text-xs font-bold text-gray-600 mb-2">📊 Análisis con tu PVP de venta</p>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                              <div className="bg-white rounded-lg p-2 shadow-sm">
+                                <p className="text-xs text-gray-400">PVP sin IVA</p>
+                                <p className="font-bold text-gray-800">{pvpCalc.pvpDeseado} €</p>
+                              </div>
+                              <div className="bg-white rounded-lg p-2 shadow-sm">
+                                <p className="text-xs text-gray-400">PVP con IVA</p>
+                                <p className="font-bold text-gray-800">{pvpIva} €</p>
+                              </div>
+                              <div className="bg-white rounded-lg p-2 shadow-sm">
+                                <p className="text-xs text-gray-400">Margen bruto</p>
+                                <p className="font-bold text-green-600">{pvpCalc.margenDeseado} €</p>
+                              </div>
+                              <div className={`rounded-lg p-2 shadow-sm ${ok ? 'bg-green-100' : warn ? 'bg-yellow-100' : alert ? 'bg-red-100' : 'bg-gray-100'}`}>
+                                <p className="text-xs text-gray-500">Food cost real</p>
+                                <p className={`font-bold text-lg ${ok ? 'text-green-700' : warn ? 'text-yellow-700' : alert ? 'text-red-700' : 'text-gray-500'}`}>
+                                  {fcReal > 0 ? `${pvpCalc.fcRealDeseado}%` : '—'}
+                                  {ok ? ' ✓' : warn ? ' ↑' : alert ? ' ⚠️' : ''}
+                                </p>
+                                <p className="text-xs text-gray-400">Obj: {fcObj > 0 ? `${fcObj}%` : '—'}</p>
+                              </div>
+                            </div>
+                          </div>
+                        )
+                      })()}
                     </div>
                   )}
                 </div>
@@ -941,6 +1150,179 @@ export default function FichasTecnicasPage() {
         </div>
       </div>
       )}
+
+      {/* MODAL IMPORTAR RECETA */}
+      {importModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-5xl my-4">
+            <div className="flex items-center justify-between p-5 border-b">
+              <div>
+                <h2 className="text-lg font-bold flex items-center gap-2"><Upload size={18} className="text-symbio-red" />Importar Receta</h2>
+                <p className="text-sm text-gray-500">PDF, DOCX, Excel, imagen o texto — máx 10MB</p>
+              </div>
+              <button onClick={() => { setImportModal(false); setImportedRecipe(null) }}><X size={20} /></button>
+            </div>
+            <div className="p-5 space-y-4">
+              {!importedRecipe && (
+                <div className="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center">
+                  <Upload size={32} className="mx-auto text-gray-400 mb-3" />
+                  <p className="text-gray-600 font-medium mb-1">Selecciona un archivo de receta</p>
+                  <p className="text-xs text-gray-400 mb-4">PDF, DOCX, XLS, XLSX, JPG, PNG, TXT</p>
+                  <label className="btn-primary cursor-pointer">
+                    {importing ? 'Procesando...' : 'Seleccionar archivo'}
+                    <input type="file" className="hidden" accept=".pdf,.docx,.doc,.xlsx,.xls,.txt,.jpg,.jpeg,.png,.webp" onChange={handleImportFile} disabled={importing} />
+                  </label>
+                  {importing && <div className="mt-4 flex justify-center"><div className="spinner w-8 h-8" /></div>}
+                </div>
+              )}
+              {importedRecipe && (
+                <div className="space-y-4">
+                  {allRecipes.length > 1 && (
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                      <p className="text-sm text-blue-700 font-medium mb-2">📚 {allRecipes.length} recetas detectadas — selecciona cuál importar:</p>
+                      <div className="flex flex-wrap gap-2">
+                        {allRecipes.map((r, i) => (
+                          <button key={i} onClick={() => { setSelectedRecipeIdx(i); setImportedRecipe(allRecipes[i]) }}
+                            className={`text-xs px-3 py-1 rounded-full border ${i === selectedRecipeIdx ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-blue-600 border-blue-300 hover:bg-blue-50'}`}>
+                            {r.name || `Receta ${i+1}`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="bg-green-50 border border-green-200 rounded-lg p-3 flex items-center gap-2">
+                    <CheckCircle size={16} className="text-green-600" />
+                    <span className="text-sm text-green-700 font-medium">Receta extraída — revisa y ajusta antes de guardar</span>
+                  </div>
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex items-start gap-2">
+                    <AlertCircle size={16} className="text-amber-600 mt-0.5 flex-shrink-0" />
+                    <span className="text-xs text-amber-700">Algunos formatos de receta pueden no importarse al 100%. Por favor revisa la información importada y corrige los datos antes de guardar.</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="label">Nombre *</label>
+                      <input value={importedRecipe.name} onChange={e => setImportedRecipe({...importedRecipe, name: e.target.value})} className="input-field" />
+                    </div>
+                    <div>
+                      <label className="label">Porciones</label>
+                      <input type="number" value={importedRecipe.portions} onChange={e => setImportedRecipe({...importedRecipe, portions: parseInt(e.target.value)||1})} className="input-field" min="1" />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="label mb-0">Ingredientes ({importedRecipe.ingredients?.length || 0})</label>
+                      <button onClick={() => setImportedRecipe({...importedRecipe, ingredients: [...(importedRecipe.ingredients||[]), {name:'',quantity:0,unit:'Kg.',matched:false}]})} className="btn-outline btn-sm text-xs"><Plus size={12} />Añadir</button>
+                    </div>
+                    <div className="space-y-2 max-h-56 overflow-y-auto">
+                      {(importedRecipe.ingredients||[]).map((ing, i) => (
+                        <div key={i} className={`grid grid-cols-12 gap-2 items-center p-2 rounded-lg ${ing.product_id ? 'bg-green-50' : 'bg-yellow-50'}`}>
+                          <div className="col-span-5">
+                            <ProductSearch
+                              products={meta.products||[]}
+                              value={ing.product_id}
+                              onChange={id => {
+                                const ings=[...importedRecipe.ingredients];
+                                const prod = (meta.products||[]).find(p=>p.id===parseInt(id));
+                                ings[i]={...ings[i], product_id: id, matched: !!id,
+                                  name: prod ? prod.name : ings[i].name,
+                                  unit: prod ? (prod.unit||'Kg.') : ings[i].unit,
+                                  unit_cost: prod ? (prod.real_unit_cost||0) : 0
+                                };
+                                setImportedRecipe({...importedRecipe,ingredients:ings});
+                              }}
+                              placeholder={ing.name||'Buscar producto...'}
+                              onCreateProduct={handleCreateProduct}
+                            />
+                          </div>
+                          <div className="col-span-2"><input type="number" step="0.001" value={ing.quantity} onChange={e => { const ings=[...importedRecipe.ingredients]; ings[i]={...ings[i],quantity:parseFloat(e.target.value)||0}; setImportedRecipe({...importedRecipe,ingredients:ings}) }} className="input-field text-xs py-1" /></div>
+                          <div className="col-span-2"><select value={ing.unit} onChange={e => { const ings=[...importedRecipe.ingredients]; ings[i]={...ings[i],unit:e.target.value}; setImportedRecipe({...importedRecipe,ingredients:ings}) }} className="input-field text-xs py-1"><option>Kg.</option><option>L.</option><option>Unidad</option><option>Bote</option></select></div>
+                          <div className="col-span-2 text-xs">{ing.product_id ? <span className="text-green-600 flex items-center gap-1"><CheckCircle size={11} />Match</span> : <span className="text-yellow-600 flex items-center gap-1"><AlertCircle size={11} />Sin match</span>}</div>
+                          <div className="col-span-1"><button onClick={() => { const ings=importedRecipe.ingredients.filter((_,j)=>j!==i); setImportedRecipe({...importedRecipe,ingredients:ings}) }} className="text-red-400 hover:text-red-600"><X size={14} /></button></div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="label">Elaboración</label>
+                    <textarea value={importedRecipe.elaboration||''} onChange={e => setImportedRecipe({...importedRecipe, elaboration: e.target.value})} rows={3} className="input-field resize-none text-sm" />
+                  </div>
+                  <div>
+                    <label className="label">Ingredientes redactados <span className="text-xs text-gray-400 font-normal">(texto libre)</span></label>
+                    <textarea
+                      value={importedRecipe.ingredients_text !== undefined ? importedRecipe.ingredients_text : (importedRecipe.ingredients||[]).map(i => `${i.quantity > 0 ? (i.quantity*1000).toFixed(0)+' '+i.unit+' ' : ''}${i.name}`).join('\n')}
+                      onChange={e => setImportedRecipe({...importedRecipe, ingredients_text: e.target.value})}
+                      rows={4} className="input-field resize-none text-sm"
+                      placeholder="Ej: 500 gr de harina"
+                    />
+                  </div>
+                  <div className="flex gap-3 pt-2 border-t">
+                    <button onClick={() => { setImportedRecipe(null); setAllRecipes([]) }} className="btn-outline flex-1">← Volver</button>
+                    <button onClick={() => handleImportSave('base')} disabled={importSaving} className="btn-secondary flex-1">{importSaving ? 'Guardando...' : '💾 Receta Base'}</button>
+                    <button onClick={() => handleImportSave('ficha')} disabled={importSaving} className="btn-primary flex-1">{importSaving ? 'Guardando...' : '💾 Ficha Técnica'}</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
+
+    {/* Modal historial de costes */}
+    {historialModal && (
+      <div className="fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl shadow-symbio-lg w-full max-w-lg">
+          <div className="p-4 border-b flex items-center justify-between">
+            <div>
+              <h3 className="font-bold text-sm">📈 Historial de costes</h3>
+              <p className="text-xs text-gray-500">{historialModal.nombre}</p>
+            </div>
+            <button onClick={() => setHistorialModal(null)} className="text-gray-400 hover:text-red-500"><X size={18} /></button>
+          </div>
+          <div className="p-4">
+            {historialData.length === 0 ? (
+              <div className="text-center py-8 text-gray-400">
+                <TrendingUp size={32} className="mx-auto mb-2 opacity-30" />
+                <p className="text-sm">Sin historial de costes registrado.</p>
+                <p className="text-xs mt-1">El historial se registrará automáticamente cuando se guarden cambios en el escandallo.</p>
+              </div>
+            ) : (
+              <div className="space-y-3 max-h-80 overflow-y-auto">
+                {historialData.map((h, i) => (
+                  <div key={i} className="bg-gray-50 rounded-lg p-3 border border-gray-100">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-semibold text-gray-500">{new Date(h.fecha).toLocaleDateString('es-ES', {day:'2-digit',month:'short',year:'numeric'})}</span>
+                      <span className="text-xs text-gray-400">{h.usuario?.split('@')[0]}</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-xs">
+                      <div className="text-center">
+                        <div className="text-gray-400 mb-1">Coste/pax</div>
+                        <div className="text-gray-400 line-through">{parseFloat(h.coste_anterior||0).toFixed(2)}€</div>
+                        <div className="text-green-700 font-bold">{parseFloat(h.coste_nuevo||0).toFixed(2)}€</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-gray-400 mb-1">PVP deseado</div>
+                        <div className="text-gray-400 line-through">{parseFloat(h.pvp_deseado_anterior||0).toFixed(2)}€</div>
+                        <div className="text-symbio-red font-bold">{parseFloat(h.pvp_deseado_nuevo||0).toFixed(2)}€</div>
+                      </div>
+                      <div className="text-center">
+                        <div className="text-gray-400 mb-1">Food Cost</div>
+                        <div className="text-gray-400 line-through">{parseFloat(h.fc_anterior||0).toFixed(1)}%</div>
+                        <div className="text-blue-600 font-bold">{parseFloat(h.fc_nuevo||0).toFixed(1)}%</div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            
+          </div>
+          <div className="p-4 border-t flex justify-end">
+            <button onClick={() => setHistorialModal(null)} className="btn-secondary btn-sm">Cerrar</button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   )
 }

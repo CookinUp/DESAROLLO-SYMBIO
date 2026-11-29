@@ -41,6 +41,25 @@ function getFullFicha(int $id, int $clientId, bool $isSA): ?array {
         }
     }
     $recipe['allergens']=array_values($seen);
+
+    // ── Sincronización de costes de subrecetas antes del return ──────────────
+    // Si el coste actual de una subreceta (net_cost_per_unit) difiere del
+    // unit_cost guardado en ficha_ingredients, actualizamos en BD y en memoria
+    // para que el frontend siempre muestre el coste real sin necesidad de guardar.
+    foreach($recipe['ingredients'] as &$ing){
+        if(empty($ing['sub_recipe_id']))continue;
+        $currentCost=(float)($ing['current_unit_cost']??0);
+        $savedCost=(float)($ing['unit_cost']??0);
+        if($currentCost>0 && abs($currentCost-$savedCost)>0.0001){
+            $newLineCost=round($currentCost*(float)($ing['quantity']??0),4);
+            Database::run("UPDATE ficha_ingredients SET unit_cost=?,line_cost=? WHERE id=?",
+                [$currentCost,$newLineCost,$ing['id']]);
+            $ing['unit_cost']=$currentCost;
+            $ing['line_cost']=$newLineCost;
+        }
+    }
+    unset($ing);
+
     return $recipe;
 }
 
@@ -67,7 +86,7 @@ if($method==='PUT'){
     $body=getBody();
     Database::beginTransaction();
     try{
-        Database::run("UPDATE fichas_tecnicas SET restaurant_id=?,partida_id=?,name=?,name_en=?,season=?,year=?,portions=?,composition=?,elaboration=?,vajilla=?,temp_service=?,ratio_cost_income=?,non_food_cost=?,complexity_points=?,is_vegan=?,no_official_allergens=?,notes=?,vat_rate=?,updated_at=NOW() WHERE id=?",[!empty($body['restaurantId'])?(int)$body['restaurantId']:null,!empty($body['partidaId'])?(int)$body['partidaId']:null,(string)($body['name']??$recipe['name']??''),(string)($body['nameEn']??$recipe['name_en']??''),(string)($body['season']??$recipe['season']??''),!empty($body['year'])?(int)$body['year']:$recipe['year'],!empty($body['portions'])?(int)$body['portions']:$recipe['portions'],(string)($body['composition']??$recipe['composition']??''),(string)($body['elaboration']??$recipe['elaboration']??''),(string)($body['vajilla']??$recipe['vajilla']??''),(string)($body['tempService']??$recipe['temp_service']??''),$body['ratioCostIncome']??$recipe['ratio_cost_income'],$body['nonFoodCost']??$recipe['non_food_cost'],!empty($body['complexityPoints'])?(int)$body['complexityPoints']:$recipe['complexity_points'],isset($body['isVegan'])?(int)$body['isVegan']:$recipe['is_vegan'],isset($body['noOfficialAllergens'])?(int)$body['noOfficialAllergens']:$recipe['no_official_allergens'],(string)($body['notes']??$recipe['notes']??''),$body['vatRate']??$recipe['vat_rate'],$id]);
+        Database::run("UPDATE fichas_tecnicas SET restaurant_id=?,partida_id=?,name=?,name_en=?,season=?,year=?,portions=?,composition=?,elaboration=?,vajilla=?,temp_service=?,ratio_cost_income=?,non_food_cost=?,complexity_points=?,is_vegan=?,is_vegetarian=?,no_official_allergens=?,notes=?,vat_rate=?,pvp_deseado=?,updated_at=NOW() WHERE id=?",[!empty($body['restaurantId'])?(int)$body['restaurantId']:null,!empty($body['partidaId'])?(int)$body['partidaId']:null,(string)($body['name']??$recipe['name']??''),(string)($body['nameEn']??$recipe['name_en']??''),(string)($body['season']??$recipe['season']??''),!empty($body['year'])?(int)$body['year']:$recipe['year'],!empty($body['portions'])?(int)$body['portions']:$recipe['portions'],(string)($body['composition']??$recipe['composition']??''),(string)($body['elaboration']??$recipe['elaboration']??''),(string)($body['vajilla']??$recipe['vajilla']??''),(string)($body['tempService']??$recipe['temp_service']??''),$body['ratioCostIncome']??$recipe['ratio_cost_income'],$body['nonFoodCost']??$recipe['non_food_cost'],!empty($body['complexityPoints'])?(int)$body['complexityPoints']:$recipe['complexity_points'],isset($body['isVegan'])?(int)$body['isVegan']:$recipe['is_vegan'],isset($body['isVegetarian'])?(int)$body['isVegetarian']:$recipe['is_vegetarian'],isset($body['noOfficialAllergens'])?(int)$body['noOfficialAllergens']:$recipe['no_official_allergens'],(string)($body['notes']??$recipe['notes']??''),$body['vatRate']??$recipe['vat_rate'],isset($body['pvpDeseado'])?round((float)$body['pvpDeseado'],2):$recipe['pvp_deseado'],$id]);
         // Ingredientes
         if(isset($body['ingredients'])&&is_array($body['ingredients'])){
             Database::run('DELETE FROM ficha_ingredients WHERE ficha_id=?',[$id]);
@@ -99,7 +118,18 @@ if($method==='PUT'){
         // Recalcular costes
         $ings=Database::all("SELECT fi.*,COALESCE(p.real_unit_cost,br.net_cost_per_unit) as uc FROM ficha_ingredients fi LEFT JOIN products p ON fi.product_id=p.id LEFT JOIN base_recipes br ON fi.sub_recipe_id=br.id WHERE fi.ficha_id=?",[$id]);
         $totalCost=0;
-        foreach($ings as $ing){$qty=(float)($ing['quantity']??0);$waste=(float)($ing['waste_percent']??0);$uc=(float)($ing['uc']??$ing['unit_cost']??0);$gross=$waste>0?$qty/(1-$waste/100):$qty;$lineCost=round($gross*$uc,4);$totalCost+=$lineCost;}
+        foreach($ings as $ing){
+            $qty=(float)($ing['quantity']??0);
+            $waste=(float)($ing['waste_percent']??0);
+            $uc=(float)($ing['uc']??$ing['unit_cost']??0);
+            $gross=$waste>0?$qty/(1-$waste/100):$qty;
+            $lineCost=round($gross*$uc,4);
+            $totalCost+=$lineCost;
+            // Sincronizar unit_cost y line_cost en ficha_ingredients
+            if(!empty($ing['id'])){
+                Database::run("UPDATE ficha_ingredients SET unit_cost=?,line_cost=? WHERE id=?",[$uc,$lineCost,$ing['id']]);
+            }
+        }
         $nonFood=(float)($body['nonFoodCost']??$recipe['non_food_cost']??0);$totalCost+=$nonFood;
         $portions=max(1,(int)($body['portions']??$recipe['portions']??1));
         $costPerPortion=round($totalCost/$portions,4);
@@ -111,6 +141,30 @@ if($method==='PUT'){
         Database::run("UPDATE fichas_tecnicas SET total_cost=?,cost_per_portion=?,pvp=?,pvp_with_vat=?,gross_margin=?,updated_at=NOW() WHERE id=?",[$totalCost,$costPerPortion,$pvp,$pvpVat,$grossMargin,$id]);
         Database::commit();
         logActivity($user['id'],$clientId,'update_ficha','ficha_tecnica',$id);
+        // Registrar historial de costes si cambió el coste
+        $costoAnterior=(float)($recipe['cost_per_portion']??0);
+        $pvpAnterior=(float)($recipe['pvp']??0);
+        $pvpDeseadoAnterior=(float)($recipe['pvp_deseado']??0);
+        // fc_anterior = food cost REAL anterior = coste_pax_anterior / pvp_real_anterior * 100
+        $pvpRealAnterior=$pvpDeseadoAnterior>0?$pvpDeseadoAnterior:$pvpAnterior;
+        $fcAnterior=$pvpRealAnterior>0?round($costoAnterior/$pvpRealAnterior*100,2):(float)($recipe['ratio_cost_income']??0);
+        $costoNuevo=round($costPerPortion,4);
+        $pvpDeseadoNuevo=isset($body['pvpDeseado'])?round((float)$body['pvpDeseado'],2):(float)($recipe['pvp_deseado']??0);
+        $pvpNuevo=$pvp;
+        // fc_nuevo = food cost REAL = coste_pax / pvp_real * 100
+        $pvpReal=$pvpDeseadoNuevo>0?$pvpDeseadoNuevo:$pvpNuevo;
+        $fcNuevo=$pvpReal>0?round($costoNuevo/$pvpReal*100,2):$ratio;
+        $hayCambio=abs($costoNuevo-$costoAnterior)>0.001||abs($pvpNuevo-$pvpAnterior)>0.001||abs($pvpDeseadoNuevo-$pvpDeseadoAnterior)>0.001;
+        if($hayCambio){
+            try{
+                $hasHistTable=false;
+                try{Database::get('SELECT id FROM ficha_cost_history LIMIT 1');$hasHistTable=true;}catch(Exception $e){}
+                if($hasHistTable){
+                    Database::run("INSERT INTO ficha_cost_history (ficha_id,client_id,fecha,coste_anterior,coste_nuevo,pvp_anterior,pvp_nuevo,pvp_deseado_anterior,pvp_deseado_nuevo,fc_anterior,fc_nuevo,usuario) VALUES (?,?,CURDATE(),?,?,?,?,?,?,?,?,?)",
+                        [$id,$clientId,$costoAnterior,$costoNuevo,$pvpAnterior,$pvpNuevo,$pvpDeseadoAnterior,$pvpDeseadoNuevo,$fcAnterior,$fcNuevo,$user['email']??'']);
+                }
+            }catch(Exception $e){}
+        }
         Response::success(['totalCost'=>round($totalCost,2),'costPerPortion'=>round($costPerPortion,2),'pvp'=>$pvp,'pvpWithVat'=>$pvpVat,'grossMargin'=>$grossMargin],'Ficha actualizada correctamente');
     }catch(Throwable $e){Database::rollback();Response::error('Error al actualizar: '.$e->getMessage(),500);}
 }
@@ -120,7 +174,8 @@ if($method==='DELETE'){
     if(($user['role']??'')==='staff')Response::forbidden('El rol staff no puede eliminar fichas técnicas');
     $recipe=$isSA?Database::get('SELECT * FROM fichas_tecnicas WHERE id=? AND is_active=1',[$id]):Database::get('SELECT * FROM fichas_tecnicas WHERE id=? AND client_id=? AND is_active=1',[$id,$clientId]);
     if(!$recipe)Response::notFound('Ficha no encontrada');
-    Database::run('UPDATE fichas_tecnicas SET is_active=0,updated_at=NOW() WHERE id=?',[$id]);
+    // Borrado físico para optimizar BD
+    Database::run('DELETE FROM fichas_tecnicas WHERE id=?',[$id]);
     Response::success([],'Ficha eliminada correctamente');
 }
 Response::error('Metodo no permitido',405);

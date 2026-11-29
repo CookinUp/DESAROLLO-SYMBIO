@@ -132,7 +132,10 @@ export default function MenusPage() {
         ivaAlimentacion: d.iva_alimentacion || 10,
         ivaBebidas: d.iva_bebidas || 21,
         descuento: d.descuento || 0,
-        datosAdicionales: d.datos_adicionales || ''
+        datosAdicionales: d.datos_adicionales || '',
+        estadoEvento: d.estado_evento || 'activo',
+        estadoPresupuesto: d.estado_presupuesto || 'borrador',
+        pvpRecomendado: d.pvp_recomendado || 0
       })
       if (d.copa) setCopa({ bebida: d.copa.bebida || '', costeBebida: d.copa.coste_bebida || 0, aperitivoNombre: d.copa.aperitivo_nombre || '', costeAperitivo: d.copa.coste_aperitivo || 0 })
       setAlergias(d.alergias_restricciones || '')
@@ -366,48 +369,108 @@ export default function MenusPage() {
         </div>
       </div>
 
-      {/* Lista */}
-      <div className="card p-0 overflow-x-auto">
-        {loading ? (
-          <div className="flex justify-center py-12"><div className="spinner w-8 h-8" /></div>
-        ) : menus.length === 0 ? (
-          <div className="text-center py-12 text-gray-400"><ChefHat size={40} className="mx-auto mb-3 opacity-30" /><p>Sin menús. Crea el primero.</p></div>
-        ) : (
-          <table className="table">
-            <thead><tr><th>Evento</th><th>Fecha</th><th>Personas</th><th>Restaurante</th><th>Cliente</th><th>Catering</th><th className="text-right">PVP/pax</th><th></th></tr></thead>
-            <tbody>
-              {menus.map(m => (
-                <tr key={m.id}>
-                  <td className="font-medium">{m.nombre_evento}</td>
-                  <td className="text-gray-500">{m.fecha_evento ? new Date(m.fecha_evento).toLocaleDateString('es-ES') : '—'}</td>
-                  <td className="text-center">{m.n_personas || '—'}</td>
-                  <td className="text-gray-500">{m.restaurant_name || '—'}</td>
-                  <td className="text-gray-500">{m.client_name || m.cliente_nombre || '—'}</td>
-                  <td className="text-center">{m.es_catering ? <span className="badge-blue">Catering</span> : '—'}</td>
-                  <td className="text-right">
-                    <span className="font-bold text-symbio-red">{m.pvp_recomendado ? `${parseFloat(m.pvp_recomendado).toFixed(2)} €` : '—'}</span>
-                    {m.estado_presupuesto && m.estado_presupuesto !== 'borrador' && (
-                      <span className={`ml-1 text-xs font-bold px-1.5 py-0.5 rounded-full ${
-                        m.estado_presupuesto === 'aceptado' ? 'bg-green-100 text-green-700' :
-                        m.estado_presupuesto === 'rechazado' ? 'bg-red-100 text-red-700' :
-                        'bg-blue-100 text-blue-700'
-                      }`}>
-                        {m.estado_presupuesto === 'aceptado' ? '✅' : m.estado_presupuesto === 'rechazado' ? '❌' : '📤'}
+      {/* Cards de menús */}
+      {loading ? (
+        <div className="flex justify-center py-12"><div className="spinner w-8 h-8" /></div>
+      ) : menus.length === 0 ? (
+        <div className="text-center py-12 text-gray-400"><ChefHat size={40} className="mx-auto mb-3 opacity-30" /><p>Sin menús. Crea el primero.</p></div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          {menus.map(m => {
+            const estadoEvento = m.estado_evento || 'activo';
+            const estadoEventoColor = estadoEvento === 'finalizado' ? 'bg-gray-100 text-gray-600' :
+              estadoEvento === 'cancelado' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700';
+            const estadoPresupColor = m.estado_presupuesto === 'aceptado' ? 'bg-green-100 text-green-700' :
+              m.estado_presupuesto === 'rechazado' ? 'bg-red-100 text-red-700' :
+              m.estado_presupuesto === 'enviado' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-500';
+            const pvp = m.pvp_recomendado ? parseFloat(m.pvp_recomendado) : 0;
+            const fcRatio = m.coste_ingreso_comida ? parseFloat(m.coste_ingreso_comida) : 0;
+            const coste = pvp > 0 && fcRatio > 0 ? (pvp * fcRatio / 100) : 0;
+            const fc = fcRatio > 0 ? fcRatio.toFixed(1) : null;
+            const total = pvp * (m.n_personas || 0);
+            return (
+              <div key={m.id} className="card card-hover p-4 flex flex-col gap-3">
+                {/* Cabecera */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-semibold text-symbio-black truncate">{m.nombre_evento}</h3>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      {m.fecha_evento ? new Date(m.fecha_evento).toLocaleDateString('es-ES') : '—'}
+                      {m.lugar_evento ? ` · ${m.lugar_evento}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${estadoEventoColor}`}>
+                      {estadoEvento === 'finalizado' ? 'Finalizado' : estadoEvento === 'cancelado' ? 'Cancelado' : 'Activo'}
+                    </span>
+                    {m.estado_presupuesto && (
+                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${estadoPresupColor}`}>
+                        {m.estado_presupuesto === 'aceptado' ? '✅ Aceptado' :
+                         m.estado_presupuesto === 'rechazado' ? '❌ Rechazado' :
+                         m.estado_presupuesto === 'enviado' ? '📤 Enviado' : 'Borrador'}
                       </span>
                     )}
-                  </td>
-                  <td>
-                    <div className="flex items-center gap-1">
-                      <button onClick={() => openEdit(m.id)} className="p-1.5 text-gray-400 hover:text-symbio-red rounded"><Edit2 size={14} /></button>
-                      {isAdmin && <button onClick={() => deleteMenu(m.id)} className="p-1.5 text-gray-400 hover:text-red-500 rounded"><Trash2 size={14} /></button>}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+                  </div>
+                </div>
+
+                {/* Info principal */}
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                  <div>
+                    <span className="text-gray-400 text-xs">Restaurante</span>
+                    <p className="font-medium truncate">{m.restaurant_name || '—'}</p>
+                  </div>
+                  <div>
+                    <span className="text-gray-400 text-xs">Cliente</span>
+                    <p className="font-medium truncate">{m.client_name || m.cliente_nombre || '—'}</p>
+                  </div>
+                  <div>
+                    <span className="text-gray-400 text-xs">Personas</span>
+                    <p className="font-medium">{m.n_personas || '—'}</p>
+                  </div>
+                  <div>
+                    <span className="text-gray-400 text-xs">Tipo</span>
+                    <p className="font-medium">{m.es_catering ? <span className="badge-blue text-xs">Catering</span> : 'Restaurante'}</p>
+                  </div>
+                </div>
+
+                {/* KPIs económicos */}
+                <div className="flex items-center justify-between bg-gray-50 rounded-lg px-3 py-2 gap-2">
+                  <div className="text-center">
+                    <p className="text-xs text-gray-400">PVP/pax</p>
+                    <p className="font-bold text-symbio-red text-sm">{pvp > 0 ? `${pvp.toFixed(2)} €` : '—'}</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs text-gray-400">Coste/pax</p>
+                    <p className="font-semibold text-sm">{coste > 0 ? `${coste.toFixed(2)} €` : '—'}</p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs text-gray-400">Food cost</p>
+                    <p className={`font-semibold text-sm ${fc && parseFloat(fc) > 35 ? 'text-red-600' : 'text-green-600'}`}>
+                      {fc ? `${fc}%` : '—'}
+                    </p>
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xs text-gray-400">Total</p>
+                    <p className="font-bold text-sm">{total > 0 ? `${total.toFixed(0)} €` : '—'}</p>
+                  </div>
+                </div>
+
+                {/* Acciones */}
+                <div className="flex items-center justify-end gap-2 pt-1 border-t border-gray-100">
+                  <button onClick={() => openEdit(m.id)} className="btn-secondary btn-sm flex items-center gap-1">
+                    <Edit2 size={13} /> Editar
+                  </button>
+                  {isAdmin && (
+                    <button onClick={() => deleteMenu(m.id)} className="btn-danger btn-sm flex items-center gap-1">
+                      <Trash2 size={13} /> Eliminar
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Paginación */}
       {totalPages > 1 && (
@@ -458,7 +521,25 @@ export default function MenusPage() {
                     {(activeTab === 'datos' || modal === 'create') && (
                       <div className="space-y-4">
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                          <div className="sm:col-span-2 lg:col-span-3"><label className="label">Nombre del evento *</label><input {...register('nombreEvento', { required: 'Requerido' })} className={`input-field ${errors.nombreEvento ? 'input-error' : ''}`} /></div>
+                          <div className="sm:col-span-2 lg:col-span-2"><label className="label">Nombre del evento *</label><input {...register('nombreEvento', { required: 'Requerido' })} className={`input-field ${errors.nombreEvento ? 'input-error' : ''}`} /></div>
+                          <div>
+                            <label className="label">Estado del presupuesto</label>
+                            <select {...register('estadoPresupuesto')} className="input-field">
+                              <option value="borrador">📝 Borrador</option>
+                              <option value="enviado">📤 Enviado</option>
+                              <option value="aceptado">✅ Aceptado</option>
+                              <option value="rechazado">❌ Rechazado</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="label">Estado del evento</label>
+                            <select {...register('estadoEvento')} className="input-field">
+                              <option value="">Sin estado</option>
+                              <option value="activo">🟢 Activo</option>
+                              <option value="finalizado">✅ Finalizado</option>
+                              <option value="cancelado">❌ Cancelado</option>
+                            </select>
+                          </div>
                           <div><label className="label">Fecha del evento</label><input {...register('fechaEvento')} type="date" className="input-field" /></div>
                           <div><label className="label">Nº de personas</label><input {...register('nPersonas')} type="number" min="1" className="input-field" /></div>
                           <div><label className="label">Lugar del evento</label><input {...register('lugarEvento')} className="input-field" /></div>
@@ -593,23 +674,32 @@ export default function MenusPage() {
                                   <span className="text-xs font-bold text-gray-700">{pase.icon} {pase.label}</span>
                                   <span className="text-xs text-symbio-red font-bold">{fmt2(items.reduce((s,c) => s + parseFloat(c.coste_pax||0), 0))} €/pax</span>
                                 </div>
-                                <table className="table text-xs w-full">
-                                  <thead><tr><th>Plato</th><th className="text-center">Nº platos</th><th className="text-center">Pax</th><th className="text-center">Compartir</th><th className="text-right">Coste/pax</th><th className="text-right">Total</th><th></th></tr></thead>
+                                <div className="overflow-x-auto">
+                                <table className="table text-xs w-full" >
+                                  <thead><tr><th>Plato</th><th className="text-center" style={{width:65}}>Nº platos</th><th className="text-center hidden sm:table-cell" style={{width:50}}>Pax</th><th className="text-center hidden sm:table-cell" style={{width:70}}>Compartir</th><th className="text-right hidden sm:table-cell" style={{width:70}}>Coste/pax</th><th className="text-right hidden sm:table-cell" style={{width:60}}>Total</th><th style={{width:30}}></th></tr></thead>
                                   <tbody>
                                     {items.map(c => (
                                       <tr key={c.id}>
-                                        <td className="font-medium">{c.ficha_name}</td>
+                                        <td className="font-medium">
+                                          <button onClick={() => { setModal(null); window.location.href = `/dashboard/fichas-tecnicas?openId=${c.ficha_id}`; }} className="text-left hover:text-symbio-red hover:underline transition-colors cursor-pointer">{c.ficha_name}</button>
+                                          <div className="sm:hidden flex flex-wrap gap-1.5 mt-0.5 text-xs text-gray-500">
+                                            {c.es_compartir && <span className="badge-blue text-xs">Compartir</span>}
+                                            <span>Pax: <strong>{c.n_pax}</strong></span>
+                                            <span className="text-green-700">{fmt2(c.coste_pax)}€/pax</span>
+                                            <span className="text-symbio-red font-bold">Total: {fmt2(c.coste)}€</span>
+                                          </div>
+                                        </td>
                                         <td className="text-center">
                                           <input type="number" min="1" defaultValue={c.n_platos||1} onBlur={e => updateNPax(c.id, c.n_pax, parseInt(e.target.value)||1)}
                                             className="input-field text-xs py-1 px-2 w-14 text-center" />
                                         </td>
-                                        <td className="text-center">
+                                        <td className="text-center hidden sm:table-cell">
                                           <input type="number" min="1" defaultValue={c.n_pax} onBlur={e => updateNPax(c.id, e.target.value)}
                                             className="input-field text-xs py-1 px-2 w-16 text-center" />
                                         </td>
-                                        <td className="text-center">{c.es_compartir ? <span className="badge-blue text-xs">Compartir</span> : '—'}</td>
-                                        <td className="text-right text-green-700">{fmt2(c.coste_pax)} €</td>
-                                        <td className="text-right font-bold text-symbio-red">{fmt2(c.coste)} €</td>
+                                        <td className="text-center hidden sm:table-cell">{c.es_compartir ? <span className="badge-blue text-xs">Compartir</span> : '—'}</td>
+                                        <td className="text-right text-green-700 hidden sm:table-cell">{fmt2(c.coste_pax)} €</td>
+                                        <td className="text-right font-bold text-symbio-red hidden sm:table-cell">{fmt2(c.coste)} €</td>
                                         <td>
                                           <div className="flex gap-1 items-center">
                                             <button type="button" onClick={() => moveItem(c.id, 'up')} className="text-gray-300 hover:text-gray-600 text-xs leading-none">▲</button>
@@ -621,6 +711,7 @@ export default function MenusPage() {
                                     ))}
                                   </tbody>
                                 </table>
+                                </div>
                               </div>
                             )
                           })}
@@ -819,7 +910,7 @@ export default function MenusPage() {
                                     <p className="text-xs font-bold text-symbio-red uppercase mb-1">{pase.charAt(0).toUpperCase() + pase.slice(1)}</p>
                                     {items.map((c, i) => (
                                       <div key={i} className="flex justify-between text-sm py-1 border-b border-gray-100 last:border-0">
-                                        <span>{c.ficha_name}</span>
+                                        <button onClick={() => { setModal(null); window.location.href = `/dashboard/fichas-tecnicas?openId=${c.ficha_id}`; }} className="text-left hover:text-symbio-red hover:underline transition-colors cursor-pointer">{c.ficha_name}</button>
                                         {c.es_compartir ? <span className="text-xs text-gray-400">{c.n_platos} platos compartir</span> : null}
                                       </div>
                                     ))}
