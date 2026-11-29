@@ -129,7 +129,7 @@ $menuEventosKpi = safeAll("
         ), 0), 0) as coste_pax
     FROM menus_eventos me
     LEFT JOIN restaurants r ON me.restaurant_id = r.id
-    WHERE me.client_id = ? AND me.is_active = 1 AND me.estado = 'activo'
+    WHERE me.client_id = ? AND me.is_active = 1 AND me.estado_evento = 'activo'
     ORDER BY me.fecha_evento ASC
 ", [$clientId]);
 
@@ -156,7 +156,7 @@ foreach ($menuEventosKpi as $m) {
         'nombre_evento'     => $m['nombre_evento'],
         'fecha_evento'      => $m['fecha_evento'],
         'n_personas'        => $nPax,
-        'estado'            => $m['estado'],
+        'estado'            => $m['estado_evento'],
         'estado_presupuesto'=> $m['estado_presupuesto'],
         'pvp_pax'           => round($pvpRec, 2),
         'pvp_total'         => round($pvpTotal, 2),
