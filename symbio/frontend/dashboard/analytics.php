@@ -129,7 +129,7 @@ $menuEventosKpi = safeAll("
         ), 0), 0) as coste_pax
     FROM menus_eventos me
     LEFT JOIN restaurants r ON me.restaurant_id = r.id
-    WHERE me.client_id = ? AND me.is_active = 1 AND COALESCE(me.estado_evento, 'activo') = 'activo'
+    WHERE me.client_id = ? AND me.is_active = 1 AND me.estado_evento = 'activo'
     ORDER BY me.fecha_evento ASC
 ", [$clientId]);
 
