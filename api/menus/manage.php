@@ -61,7 +61,6 @@ if($method==='PUT'){
          sanitize($body['clienteEmail']??$menu['cliente_email']??''),
          sanitize($body['clienteDireccion']??$menu['cliente_direccion']??''),
          in_array($body['estadoEvento']??'',['activo','finalizado','cancelado'])?$body['estadoEvento']:($menu['estado_evento']??$menu['estado']??'activo'),
-         in_array($body['estadoEvento']??'',['activo','finalizado','cancelado'])?$body['estadoEvento']:($menu['estado_evento']??$menu['estado']??'activo'),
          in_array($body['estadoPresupuesto']??'',['borrador','enviado','aceptado','rechazado'])?$body['estadoPresupuesto']:($menu['estado_presupuesto']??'borrador'),
          $id]);
     // Calcular y guardar pvp_recomendado
