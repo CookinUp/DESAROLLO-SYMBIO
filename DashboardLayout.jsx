@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
-import { Truck, Package, BookOpen, FileText, Calculator, Scan, BookMarked, Users, Smartphone, CreditCard, User, LogOut, Menu, LayoutDashboard, ShieldCheck, Building2, UserCheck, X, UtensilsCrossed, ClipboardList, Briefcase, ClipboardCheck, Settings, ShoppingCart, Wrench, MessageCircle, HelpCircle, BookMarked as BookMarkedIcon, TrendingDown, BarChart2 } from 'lucide-react'
+import { Truck, Package, BookOpen, FileText, Calculator, Scan, BookMarked, Users, Smartphone, CreditCard, User, LogOut, Menu, LayoutDashboard, ShieldCheck, Building2, UserCheck, X, UtensilsCrossed, ClipboardList, Briefcase, ClipboardCheck, Settings, ShoppingCart, Wrench, MessageCircle, HelpCircle, BookMarked as BookMarkedIcon, TrendingDown, BarChart2, FileSignature } from 'lucide-react'
 import api from '../../utils/api'
 import useAuthStore from '../../hooks/useAuthStore'
 import AutoLogout from './AutoLogout'
@@ -120,6 +120,11 @@ function SidebarContent({ user, isSA, navItems, groups, onClose, onLogout, chatN
         </div>
       </div>
       <nav className="flex-1 p-2 overflow-y-auto">
+        {isSA && (
+          <div className="mb-2 rounded-xl border border-[#c8a882] bg-[#f5f0eb] p-1">
+            <SidebarItem item={{ to: '/superadmin/contratos', icon: FileSignature, label: 'Contratos' }} onClose={onClose} />
+          </div>
+        )}
         {groups ? groups.map((group, gi) => {
           if (group.type === 'single') return <SidebarItem key={gi} item={group.item} onClose={onClose} />
           const isGroupActive = group.items.some(item => item.to !== '/dashboard' && location.pathname.startsWith(item.to))
@@ -191,7 +196,6 @@ export default function DashboardLayout() {
   const location = useLocation()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const isSA = user?.role === 'superadmin'
-  const isDevEnvironment = window.location.hostname === 'dev.symbio.cookinup.es'
 
   const handleLogout = async () => {
     await logout()
@@ -245,10 +249,7 @@ export default function DashboardLayout() {
         { to: '/dashboard/semielaborados', icon: Package, label: 'Inventario Stock' },
       ]
     }] : []),
-    ...(user?.mod_appcc_registros ? [{
-      type: 'single',
-      item: { to: '/dashboard/appcc-registros', icon: ClipboardCheck, label: 'Registros APPCC' }
-    }] : []),
+    ...(user?.mod_appcc_registros ? [{ type: 'single', item: { to: '/dashboard/appcc-registros', icon: ClipboardCheck, label: 'Registros APPCC' } }] : []),
     // CHAT - disponible para Symbio One y Enterprise (no cocineros)
     ...(['empresa_basic','empresa_premium'].includes(user?.plan_code) ? [{
       label: 'Comunicación', icon: MessageCircle,
@@ -345,10 +346,8 @@ export default function DashboardLayout() {
           </div>
         </header>
 
-        {isDevEnvironment && (
-          <div className="flex-shrink-0 bg-orange-500 px-4 py-2 text-center text-xs font-bold uppercase tracking-wide text-white shadow-sm">
-            Entorno de desarrollo — Los cambios realizados aquí no afectan a producción
-          </div>
+        {window.location.hostname === 'dev.symbio.cookinup.es' && (
+          <div className="bg-orange-500 text-white text-center text-xs font-bold py-1.5 px-3">ENTORNO DEV · Los cambios no afectan a producción</div>
         )}
 
         {/* Contenido */}

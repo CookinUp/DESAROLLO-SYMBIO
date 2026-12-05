@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import OnboardingWizard from './components/shared/OnboardingWizard'
+import CookieBanner from './components/shared/CookieBanner'
 import api from './utils/api'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import useAuthStore from './hooks/useAuthStore'
@@ -38,37 +39,60 @@ import SuperAdminInformeClientes from './pages/superadmin/SuperAdminInformeClien
 import SuperAdminDashboard from './pages/superadmin/SuperAdminDashboard'
 import SuperAdminLicenses from './pages/superadmin/SuperAdminLicenses'
 import SuperAdminUsers from './pages/superadmin/SuperAdminUsers'
+import SuperAdminGastos from './pages/superadmin/SuperAdminGastos'
+import SuperAdminBalance from './pages/superadmin/SuperAdminBalance'
+import SuperAdminContratos from './pages/superadmin/SuperAdminContratos'
 
 function PrivateRoute({ children, roles }) {
   const { user, isAuthenticated, isLoading } = useAuthStore()
-  if (isLoading) return <div className="min-h-screen flex items-center justify-center"><div className="spinner w-10 h-10" /></div>
+  const [loadingTimeout, setLoadingTimeout] = useState(false)
+  useEffect(() => {
+    if (isLoading) {
+      const t = setTimeout(() => setLoadingTimeout(true), 6000)
+      return () => clearTimeout(t)
+    }
+  }, [isLoading])
+
+  if (isLoading) return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-4">
+      <div className="spinner w-10 h-10" />
+      {loadingTimeout && (
+        <div className="text-center">
+          <p className="text-gray-500 text-sm mb-3">La carga está tardando más de lo esperado...</p>
+          <button onClick={() => window.location.reload()} className="px-4 py-2 bg-symbio-red text-white rounded-lg text-sm font-semibold">
+            Recargar página
+          </button>
+        </div>
+      )}
+    </div>
+  )
   if (!isAuthenticated) return <Navigate to="/login" replace />
-  if (roles && !roles.includes(user?.role)) return <Navigate to="/dashboard" replace />
+  if (roles && !roles.includes(user?.role)) return <Navigate to={user?.role === 'superadmin' ? '/superadmin' : '/dashboard'} replace />
   return children
 }
 
 export default function App() {
-  const { init, user, isAuthenticated } = useAuthStore()
+  const { init } = useAuthStore()
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [onboardingChecked, setOnboardingChecked] = useState(false)
 
   useEffect(() => { init() }, [])
 
+  // Verificar si el nuevo admin necesita onboarding
+  const { user, isAuthenticated } = useAuthStore()
   useEffect(() => {
     if (!isAuthenticated || !user || user.role === 'superadmin' || onboardingChecked) return
-    if (['chef','staff'].includes(user.role)) { setOnboardingChecked(true); return }
+    setOnboardingChecked(true)
     api.get('/onboarding/status')
-      .then(r => {
-        if (r.data.show) setShowOnboarding(true)
-      })
+      .then(r => { if (r.data.show || r.data.show_onboarding) setShowOnboarding(true) })
       .catch(() => {})
-      .finally(() => setOnboardingChecked(true))
   }, [isAuthenticated, user, onboardingChecked])
 
   return (
     <>
-    {showOnboarding && <OnboardingWizard onComplete={() => setShowOnboarding(false)} />}
-    <Routes>
+      {showOnboarding && <OnboardingWizard onComplete={() => setShowOnboarding(false)} />}
+      <CookieBanner />
+      <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
@@ -81,8 +105,11 @@ export default function App() {
         <Route path="billing" element={<SuperAdminBilling />} />
         <Route path="empresa" element={<SuperAdminEmpresa />} />
         <Route path="informe-clientes" element={<SuperAdminInformeClientes />} />
+        <Route path="gastos" element={<SuperAdminGastos />} />
+        <Route path="balance" element={<SuperAdminBalance />} />
+        <Route path="contratos" element={<SuperAdminContratos />} />
       </Route>
-      <Route path="/dashboard" element={<PrivateRoute roles={["admin","chef","staff"]}><DashboardLayout /></PrivateRoute>}>
+      <Route path="/dashboard" element={<PrivateRoute roles={["admin","chef","staff","chef_ejecutivo","management"]}><DashboardLayout /></PrivateRoute>}>
         <Route index element={<HomePage />} />
         <Route path="suppliers" element={<SuppliersPage />} />
         <Route path="products" element={<ProductsPage />} />
@@ -108,9 +135,10 @@ export default function App() {
         <Route path="profile" element={<ProfilePage />} />
         <Route path="consultoria" element={<ConsultoriaPage />} />
       </Route>
-      <Route path="/" element={<Navigate to="/dashboard" replace />} />
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/" element={<Navigate to={useAuthStore.getState().user?.role === 'superadmin' ? '/superadmin' : '/dashboard'} replace />} />
+      <Route path="*" element={<Navigate to={useAuthStore.getState().user?.role === 'superadmin' ? '/superadmin' : '/dashboard'} replace />} />
     </Routes>
-  </>
+    </>
   )
 }
+    
