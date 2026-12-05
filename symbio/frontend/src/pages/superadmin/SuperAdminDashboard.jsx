@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CreditCard, Users, CheckCircle, Clock, AlertCircle, Briefcase, Building2, FileText, TrendingUp, Euro, Bell } from 'lucide-react'
+import { CreditCard, Users, CheckCircle, Clock, AlertCircle, Briefcase, Building2, FileText, TrendingUp, Euro, Bell, FileSignature } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import api from '../../utils/api'
 
@@ -187,6 +187,7 @@ export default function SuperAdminDashboard() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {[
             { to: '/superadmin/licenses', icon: CreditCard, color: 'bg-symbio-red', title: 'Licencias', desc: 'Activar, cambiar plan, suspender' },
+            { to: '/superadmin/contratos', icon: FileSignature, color: 'bg-[#c8a882]', title: 'Contratos', desc: 'Crear, firmar, consultar y descargar contratos' },
             { to: '/superadmin/users', icon: Users, color: 'bg-symbio-black', title: 'Usuarios', desc: 'Ver todos · Crear · Coste 0' },
             { to: '/superadmin/billing', icon: Briefcase, color: 'bg-blue-600', title: 'Facturación SYMBIO', desc: 'Presupuestos y facturas de licencias' },
             { to: '/superadmin/empresa', icon: Building2, color: 'bg-purple-600', title: 'Perfil Empresa', desc: 'Datos fiscales para facturas y PDFs' },
