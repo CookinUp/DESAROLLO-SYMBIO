@@ -1,0 +1,31 @@
+BACKUP COMPLETO — REPARACIONES SYMBIO — 5 de diciembre de 2026
+
+CONTENIDO
+1. repository/
+   Archivos fuente reparados conservando la estructura original del repositorio:
+   - Integración React de Contratos.
+   - Acceso lateral y tarjeta SuperAdmin.
+   - CRUD de contratos y PDF contractual.
+   - Routers PHP principal y espejo.
+   - Mi Licencia / Mi Contrato, incluido Lugar de firma.
+   - Roles chef_ejecutivo y management.
+   - Separación independiente de APPCC y banner exclusivo de DEV.
+   - Pestaña y calculadora de Mermas restauradas.
+   - Controles Activa/Cerrada/Borrador y eliminación administrativa de Operativas.
+   - Migración idempotente opcional de contratos.
+
+2. build-dev/
+   Frontend compilado y SW symbio-dev-v125.
+
+3. build-production/
+   Frontend compilado y SW symbio-v120.
+
+4. patches/
+   - Commit Git 8d05ea7 de Contratos y Mi Licencia.
+   - Parche de cambios adicionales no incluidos en ese commit.
+
+NOTAS
+- El origen utilizado fue la rama main del repositorio público.
+- Commit local creado: 8d05ea7 (el push no se pudo autenticar desde el entorno).
+- No contiene node_modules, .git, credenciales, tokens ni copias de base de datos.
+- La migración es opcional y no debe ejecutarse si symbio_contratos ya existe.
