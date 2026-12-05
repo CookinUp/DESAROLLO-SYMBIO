@@ -14,6 +14,153 @@ async function downloadFile(url, filename) {
   try { const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } }); if (!res.ok) { toast.error('Error al descargar'); return }; const blob = await res.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); URL.revokeObjectURL(a.href) } catch { toast.error('Error al descargar') }
 }
 
+// Componente calculadora de mermas
+function MermasTab({ setValue, control }) {
+  const purchaseCost = useWatch({ control, name: 'purchaseCost' })
+  const formatQuantity = useWatch({ control, name: 'formatQuantity' })
+
+  const [pesoBruto, setPesoBruto] = useState('')
+  const [perdidaLimpieza, setPerdidaLimpieza] = useState('')
+  const [desperdicioAprovechable, setDesperdicioAprovechable] = useState('')
+  const [aplicado, setAplicado] = useState(false)
+
+  const pb = parseFloat(pesoBruto) || 0
+  const pl = parseFloat(perdidaLimpieza) || 0
+  const da = parseFloat(desperdicioAprovechable) || 0
+
+  const pesoNeto = pb > 0 ? Math.max(0, pb - pl) : null
+  const mermaReal = pb > 0 && pesoNeto !== null ? Math.max(0, pb - pesoNeto - da) : null
+  const pctMerma = pb > 0 && mermaReal !== null ? (mermaReal / pb) * 100 : null
+  const factorRendimiento = pb > 0 && pesoNeto !== null ? (pesoNeto + da) / pb : null
+
+  // Precio coste/kg neto: precio_compra / (formato_cantidad × factor_rendimiento)
+  const pc = parseFloat(purchaseCost) || 0
+  const fq = parseFloat(formatQuantity) || 0
+  let precioCosteNeto = null
+  if (pc > 0 && fq > 0 && factorRendimiento !== null && factorRendimiento > 0) {
+    precioCosteNeto = pc / (fq * factorRendimiento)
+  }
+
+  const aplicarAlProducto = () => {
+    if (pctMerma !== null) {
+      setValue('wastePercent', pctMerma.toFixed(2), { shouldDirty: true })
+    }
+    if (precioCosteNeto !== null) {
+      setValue('realUnitCost', precioCosteNeto.toFixed(4), { shouldDirty: true })
+      if (pc > 0 && fq > 0) {
+        setValue('unitCost', (pc / fq).toFixed(4), { shouldDirty: true })
+      }
+    }
+    setAplicado(true)
+    setTimeout(() => setAplicado(false), 2500)
+  }
+
+  const fmt = (v, dec = 3) => v !== null ? v.toFixed(dec) : '—'
+  const fmtPct = (v) => v !== null ? v.toFixed(2) + ' %' : '—'
+
+  return (
+    <div className="space-y-5">
+      <div className="bg-symbio-beige rounded-xl p-4 text-sm text-gray-600">
+        <p className="font-semibold text-symbio-black mb-1">Calculadora de mermas</p>
+        <p className="text-xs">Introduce los pesos para calcular la merma real y el precio de coste neto. El desperdicio aprovechable (fondos, caldos, staff food) no se pierde — reduce la merma real.</p>
+      </div>
+
+      {/* Entradas */}
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <label className="label">Peso bruto (kg) *</label>
+          <input
+            type="number" step="0.001" min="0"
+            value={pesoBruto}
+            onChange={e => setPesoBruto(e.target.value)}
+            placeholder="0.000"
+            className="input-field"
+          />
+          <p className="text-xs text-gray-400 mt-1">Peso inicial antes de limpiar</p>
+        </div>
+        <div>
+          <label className="label">Pérdida de limpieza (kg) *</label>
+          <input
+            type="number" step="0.001" min="0"
+            value={perdidaLimpieza}
+            onChange={e => setPerdidaLimpieza(e.target.value)}
+            placeholder="0.000"
+            className="input-field"
+          />
+          <p className="text-xs text-gray-400 mt-1">Huesos, pieles, recortes no usables</p>
+        </div>
+        <div className="col-span-2">
+          <label className="label">Desperdicio aprovechable (kg)</label>
+          <input
+            type="number" step="0.001" min="0"
+            value={desperdicioAprovechable}
+            onChange={e => setDesperdicioAprovechable(e.target.value)}
+            placeholder="0.000"
+            className="input-field"
+          />
+          <p className="text-xs text-gray-400 mt-1">Fondos, caldos, staff food — reduce la merma real pero no el coste</p>
+        </div>
+      </div>
+
+      {/* Resultados */}
+      {pb > 0 && (
+        <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+          <div className="bg-gray-50 px-4 py-2 border-b">
+            <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Resultados</p>
+          </div>
+          <div className="grid grid-cols-2 gap-0 divide-x divide-y divide-gray-100">
+            <div className="p-3">
+              <p className="text-xs text-gray-500">Peso neto (kg)</p>
+              <p className="font-semibold text-symbio-black">{fmt(pesoNeto)}</p>
+            </div>
+            <div className="p-3">
+              <p className="text-xs text-gray-500">Merma real (kg)</p>
+              <p className="font-semibold text-symbio-black">{fmt(mermaReal)}</p>
+            </div>
+            <div className="p-3">
+              <p className="text-xs text-gray-500">% Merma</p>
+              <p className={`font-bold text-lg ${pctMerma !== null && pctMerma > 30 ? 'text-red-600' : 'text-symbio-red'}`}>
+                {fmtPct(pctMerma)}
+              </p>
+            </div>
+            <div className="p-3">
+              <p className="text-xs text-gray-500">Factor de rendimiento</p>
+              <p className="font-semibold text-symbio-black">{factorRendimiento !== null ? factorRendimiento.toFixed(4) : '—'}</p>
+            </div>
+            {precioCosteNeto !== null ? (
+              <div className="p-3 col-span-2 bg-green-50">
+                <p className="text-xs text-green-700">Precio coste real/kg neto</p>
+                <p className="font-bold text-xl text-green-700">{precioCosteNeto.toFixed(4)} €/kg</p>
+                <p className="text-xs text-green-600 mt-0.5">Precio compra ÷ (Formato × Factor rendimiento)</p>
+              </div>
+            ) : (
+              <div className="p-3 col-span-2 bg-amber-50">
+                <p className="text-xs text-amber-700">Introduce el coste de compra y el formato en el tab Costes para calcular el precio neto</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Botón aplicar */}
+      {pb > 0 && (
+        <button
+          type="button"
+          onClick={aplicarAlProducto}
+          className={`w-full py-3 rounded-xl font-semibold text-sm transition-all ${aplicado ? 'bg-green-500 text-white' : 'bg-symbio-red text-white hover:bg-symbio-red-dark'}`}
+        >
+          {aplicado ? '✓ Aplicado — revisa el tab Costes' : 'Aplicar merma al producto'}
+        </button>
+      )}
+      {pb > 0 && (
+        <p className="text-xs text-gray-400 text-center">
+          Actualiza % Merma{precioCosteNeto !== null ? ' y Coste real/ud' : ''} en el tab Costes
+        </p>
+      )}
+    </div>
+  )
+}
+
 // Componente de costes con cálculo automático
 function CostesTab({ register, setValue, getValues, control }) {
   const purchaseCost = useWatch({ control, name: 'purchaseCost' })
@@ -83,23 +230,6 @@ function CostesTab({ register, setValue, getValues, control }) {
         </div>
         
       </div>
-    </div>
-  )
-}
-
-function MermasTab() {
-  const [bruto, setBruto] = useState('')
-  const [neto, setNeto] = useState('')
-  const brutoNum = Number(bruto) || 0
-  const netoNum = Number(neto) || 0
-  const mermaKg = Math.max(0, brutoNum - netoNum)
-  const mermaPct = brutoNum > 0 ? (mermaKg / brutoNum) * 100 : 0
-  const rendimiento = brutoNum > 0 ? (netoNum / brutoNum) * 100 : 0
-  return (
-    <div className="space-y-4">
-      <div className="bg-symbio-beige rounded-xl p-4"><h3 className="font-bold text-symbio-black">Calculadora de mermas</h3><p className="text-sm text-gray-500 mt-1">Calcula la pérdida y el rendimiento a partir del peso bruto y neto.</p></div>
-      <div className="grid grid-cols-2 gap-4"><div><label className="label">Peso bruto</label><input type="number" min="0" step="0.001" value={bruto} onChange={e => setBruto(e.target.value)} className="input-field" placeholder="0.000" /></div><div><label className="label">Peso neto</label><input type="number" min="0" step="0.001" value={neto} onChange={e => setNeto(e.target.value)} className="input-field" placeholder="0.000" /></div></div>
-      <div className="grid grid-cols-3 gap-3"><div className="bg-red-50 rounded-xl p-3 text-center"><p className="text-xs text-gray-500">Merma</p><p className="font-bold text-red-600">{mermaKg.toFixed(3)}</p></div><div className="bg-orange-50 rounded-xl p-3 text-center"><p className="text-xs text-gray-500">Merma %</p><p className="font-bold text-orange-600">{mermaPct.toFixed(2)}%</p></div><div className="bg-green-50 rounded-xl p-3 text-center"><p className="text-xs text-gray-500">Rendimiento</p><p className="font-bold text-green-600">{rendimiento.toFixed(2)}%</p></div></div>
     </div>
   )
 }
@@ -402,7 +532,9 @@ export default function ProductsPage() {
               {activeTab === 'costes' && (
                 <CostesTab register={register} setValue={setValue} getValues={getValues} control={control} />
               )}
-              {activeTab === 'mermas' && <MermasTab />}
+              {activeTab === 'mermas' && (
+                <MermasTab setValue={setValue} control={control} />
+              )}
               {activeTab === 'alergenos' && (
                 <div className="space-y-4">
                   <AllergenSelector allergens={meta.allergens} selected={selectedAllergens} onChange={setSelectedAllergens} />
