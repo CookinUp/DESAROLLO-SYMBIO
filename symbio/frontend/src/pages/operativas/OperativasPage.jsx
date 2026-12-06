@@ -219,6 +219,15 @@ export default function OperativasPage() {
   useEffect(() => { loadMeta(filterRest) }, [filterRest])
   useEffect(() => { loadOperativas() }, [loadOperativas])
 
+  const changeOperativaEstado = async (e, op, estado) => {
+    e.stopPropagation()
+    try {
+      await api.put(`/operativas/${op.id}`, { estado })
+      toast.success(`Operativa marcada como ${estado === 'activa' ? 'activa' : estado === 'cerrada' ? 'cerrada' : 'borrador'}`)
+      loadOperativas()
+    } catch (err) { toast.error(err.response?.data?.error || 'Error actualizando operativa') }
+  }
+
   const deleteOperativa = async (e, id) => {
     e.stopPropagation()
     if (!confirm('¿Eliminar esta operativa y todas sus tareas?')) return
@@ -1122,10 +1131,11 @@ export default function OperativasPage() {
                   </div>
                 </div>
                 {isAdmin && (
-                  <div className="flex justify-end pt-2 mt-1 border-t border-gray-50">
-                    <button onClick={(e) => deleteOperativa(e, op.id)} className="text-xs text-red-400 hover:text-red-600 flex items-center gap-1 transition-colors">
-                      <Trash2 size={12}/>Eliminar
-                    </button>
+                  <div className="flex flex-wrap justify-end gap-2 pt-2 mt-1 border-t border-gray-50">
+                    {op.estado !== 'activa' && <button onClick={(e) => changeOperativaEstado(e, op, 'activa')} className="text-xs text-blue-600 hover:text-blue-800">Marcar como Activa</button>}
+                    {op.estado !== 'cerrada' && <button onClick={(e) => changeOperativaEstado(e, op, 'cerrada')} className="text-xs text-green-600 hover:text-green-800">Cerrar</button>}
+                    {op.estado !== 'borrador' && <button onClick={(e) => changeOperativaEstado(e, op, 'borrador')} className="text-xs text-gray-500 hover:text-gray-700">Borrador</button>}
+                    <button onClick={(e) => deleteOperativa(e, op.id)} className="text-xs text-red-400 hover:text-red-600 flex items-center gap-1 transition-colors"><Trash2 size={12}/>Eliminar</button>
                   </div>
                 )}
               </div>
