@@ -87,6 +87,23 @@ function CostesTab({ register, setValue, getValues, control }) {
   )
 }
 
+function MermasTab() {
+  const [bruto, setBruto] = useState('')
+  const [neto, setNeto] = useState('')
+  const brutoNum = Number(bruto) || 0
+  const netoNum = Number(neto) || 0
+  const mermaKg = Math.max(0, brutoNum - netoNum)
+  const mermaPct = brutoNum > 0 ? (mermaKg / brutoNum) * 100 : 0
+  const rendimiento = brutoNum > 0 ? (netoNum / brutoNum) * 100 : 0
+  return (
+    <div className="space-y-4">
+      <div className="bg-symbio-beige rounded-xl p-4"><h3 className="font-bold text-symbio-black">Calculadora de mermas</h3><p className="text-sm text-gray-500 mt-1">Calcula la pérdida y el rendimiento a partir del peso bruto y neto.</p></div>
+      <div className="grid grid-cols-2 gap-4"><div><label className="label">Peso bruto</label><input type="number" min="0" step="0.001" value={bruto} onChange={e => setBruto(e.target.value)} className="input-field" placeholder="0.000" /></div><div><label className="label">Peso neto</label><input type="number" min="0" step="0.001" value={neto} onChange={e => setNeto(e.target.value)} className="input-field" placeholder="0.000" /></div></div>
+      <div className="grid grid-cols-3 gap-3"><div className="bg-red-50 rounded-xl p-3 text-center"><p className="text-xs text-gray-500">Merma</p><p className="font-bold text-red-600">{mermaKg.toFixed(3)}</p></div><div className="bg-orange-50 rounded-xl p-3 text-center"><p className="text-xs text-gray-500">Merma %</p><p className="font-bold text-orange-600">{mermaPct.toFixed(2)}%</p></div><div className="bg-green-50 rounded-xl p-3 text-center"><p className="text-xs text-gray-500">Rendimiento</p><p className="font-bold text-green-600">{rendimiento.toFixed(2)}%</p></div></div>
+    </div>
+  )
+}
+
 export default function ProductsPage() {
   const { user } = useAuthStore()
   const [products, setProducts] = useState([]); const [total, setTotal] = useState(0); const [meta, setMeta] = useState({ families: [], conservations: [], allergens: [], suppliers: [] }); const [search, setSearch] = useState(''); const [filterFamily, setFilterFamily] = useState(''); const [filterType, setFilterType] = useState('own'); const [filterSemi, setFilterSemi] = useState(''); const [page, setPage] = useState(1); const [loading, setLoading] = useState(true); const [modal, setModal] = useState(null); const [activeTab, setActiveTab] = useState('datos'); const [selectedAllergens, setSelectedAllergens] = useState([]); const [saving, setSaving] = useState(false); const [importing, setImporting] = useState(false)
@@ -250,7 +267,7 @@ export default function ProductsPage() {
   const handleImport = async (e) => { const file = e.target.files[0]; if (!file) return; setImporting(true); const fd = new FormData(); fd.append('file', file); try { const r = await api.post('/products/import', fd, { headers: { 'Content-Type': 'multipart/form-data' } }); toast.success(`${r.data.imported} productos importados`); if (r.data.errors?.length > 0) toast(`⚠️ ${r.data.errors.length} filas omitidas`, { icon: '⚠️' }); load() } catch (err) { toast.error(err.response?.data?.error || 'Error al importar') } finally { setImporting(false); e.target.value = '' } }
 
   const isGlobal = (p) => p.client_id === null
-  const tabs = [{ id: 'datos', label: 'Datos' }, { id: 'costes', label: 'Costes' }, { id: 'alergenos', label: 'Alérgenos' }]
+  const tabs = [{ id: 'datos', label: 'Datos' }, { id: 'costes', label: 'Costes' }, { id: 'mermas', label: 'Mermas' }, { id: 'alergenos', label: 'Alérgenos' }]
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -385,6 +402,7 @@ export default function ProductsPage() {
               {activeTab === 'costes' && (
                 <CostesTab register={register} setValue={setValue} getValues={getValues} control={control} />
               )}
+              {activeTab === 'mermas' && <MermasTab />}
               {activeTab === 'alergenos' && (
                 <div className="space-y-4">
                   <AllergenSelector allergens={meta.allergens} selected={selectedAllergens} onChange={setSelectedAllergens} />
