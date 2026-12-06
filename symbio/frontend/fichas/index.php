@@ -1,39 +1,37 @@
 <?php
 require_once __DIR__.'/../config/bootstrap.php';
-$method=$_SERVER['REQUEST_METHOD'];$user=Auth::authenticate();Auth::requireActiveLicense($user);
-if($user['role']!=='superadmin')if($method!=='GET')Auth::requireModule($user,'recipes');
-$clientId=(int)($user['clientId']??0);$isSA=$user['role']==='superadmin';
+$method=$_SERVER['REQUEST_METHOD'];$user=Auth::authenticate();Auth::requireActiveLicense($user);if($method!=='GET')Auth::requireModule($user,'recipes');
+$clientId=(int)$user['clientId'];
+$isChef=$user['role']==='chef';
+$userRestaurantId=$isChef&&!empty($user['restaurantId'])?(int)$user['restaurantId']:null;
 
 if($method==='GET'){
-    $search=getParam('search','');$partidaId=getParam('partida_id','');$restaurantId=getParam('restaurant_id','');
-    $page=max(1,(int)getParam('page',1));$limit=min(100,max(1,(int)getParam('limit',25)));$offset=($page-1)*$limit;
-    if($isSA){$where='WHERE ft.is_active=1';$params=[];}
-    else{$where='WHERE ft.client_id=? AND ft.is_active=1';$params=[$clientId];}
-    // Chef y Staff: forzar filtro por su restaurante asignado
+    $search=getParam('search','');$familyId=getParam('family_id','');$page=max(1,(int)getParam('page',1));$limit=min(100,max(1,(int)getParam('limit',25)));$offset=($page-1)*$limit;
+    $where='WHERE br.client_id=? AND br.is_active=1';$params=[$clientId];
+    // Chef y Staff: solo recetas base vinculadas a fichas de su restaurante
     $userRole=$user['role']??'';
     $userRestId=!empty($user['restaurantId'])?(int)$user['restaurantId']:0;
-    // Chef: puede ver/editar fichas de su restaurante | Staff: solo ver fichas de su restaurante
-    if(in_array($userRole,['chef','staff'])&&$userRestId>0){
-        $where.=' AND ft.restaurant_id=?';$params[]=$userRestId;
+    // Chef y Staff: solo recetas base vinculadas a fichas de su restaurante
+    if(($userRole==='staff'||$userRole==='chef')&&$userRestId>0){
+        $where.=' AND (br.id IN (SELECT DISTINCT fbr.base_recipe_id FROM ficha_base_recipes fbr JOIN fichas_tecnicas ft ON fbr.ficha_id=ft.id WHERE ft.restaurant_id=? AND ft.client_id=? AND ft.is_active=1) OR br.id IN (SELECT DISTINCT bri.sub_recipe_id FROM base_recipe_ingredients bri JOIN base_recipe_ingredients bri2 ON bri.base_recipe_id=bri2.base_recipe_id JOIN ficha_base_recipes fbr ON fbr.base_recipe_id=bri2.base_recipe_id JOIN fichas_tecnicas ft ON fbr.ficha_id=ft.id WHERE ft.restaurant_id=? AND ft.client_id=? AND ft.is_active=1 AND bri.sub_recipe_id IS NOT NULL))';
+        $params[]=$userRestId;$params[]=$clientId;$params[]=$userRestId;$params[]=$clientId;
     }
-    if($search){$where.=' AND ft.name LIKE ?';$params[]="%$search%";}
-    if($partidaId){$where.=' AND ft.partida_id=?';$params[]=$partidaId;}
-    if($restaurantId&&!in_array($userRole,['chef','staff'])){$where.=' AND ft.restaurant_id=?';$params[]=$restaurantId;}
-    $fichas=Database::all("SELECT ft.id,ft.legacy_id,ft.name,ft.name_en,ft.season,ft.year,ft.portions,ft.ratio_cost_income,ft.total_cost,ft.cost_per_portion,ft.pvp,ft.pvp_with_vat,ft.complexity_points,ft.is_vegan,ft.photo_url,ft.created_at,p.name as partida_name,r.name as restaurant_name,(SELECT COUNT(*) FROM ficha_ingredients fi WHERE fi.ficha_id=ft.id) as ingredient_count,(SELECT COUNT(*) FROM ficha_base_recipes fbr WHERE fbr.ficha_id=ft.id) as base_recipe_count FROM fichas_tecnicas ft LEFT JOIN partidas p ON ft.partida_id=p.id LEFT JOIN restaurants r ON ft.restaurant_id=r.id $where ORDER BY ft.name ASC LIMIT $limit OFFSET $offset",$params);
-    $total=Database::get("SELECT COUNT(*) as cnt FROM fichas_tecnicas ft $where",$params);
-    Response::success(['fichas'=>$fichas,'total'=>(int)$total['cnt'],'page'=>$page,'limit'=>$limit]);
+    // Chef: sin filtro adicional - ve todas las recetas base del cliente
+    if($search){$where.=' AND br.name LIKE ?';$params[]="%$search%";}
+    if($familyId){$where.=' AND br.family_id=?';$params[]=$familyId;}
+    $recipes=Database::all("SELECT br.id,br.legacy_id,br.name,br.net_quantity,br.net_unit,br.portions,br.total_cost,br.cost_per_portion,br.net_cost_per_unit,br.weighted_waste,br.waste_percent,br.is_converted_to_product,br.is_product,br.is_vegan,br.is_vegetarian,br.family_id,br.partida_id,br.created_at,brf.name as family_name,p.name as partida_name,(SELECT COUNT(*) FROM base_recipe_ingredients bri WHERE bri.base_recipe_id=br.id) as ingredient_count FROM base_recipes br LEFT JOIN base_recipe_families brf ON br.family_id=brf.id LEFT JOIN partidas p ON br.partida_id=p.id $where ORDER BY br.name ASC LIMIT $limit OFFSET $offset",$params);
+    $total=Database::get("SELECT COUNT(*) as cnt FROM base_recipes br $where",$params);
+    Response::success(['recipes'=>$recipes,'total'=>(int)$total['cnt'],'page'=>$page,'limit'=>$limit]);
 }
+
 if($method==='POST'){
-    Auth::requireAdmin();Auth::blockIfReadOnly();
-    if(($user['role']??'')==='staff')Response::forbidden('El rol staff no puede crear fichas técnicas');
-    $body=getBody();$name=sanitize($body['name']??'');if(!$name)Response::error('El nombre del plato es requerido',400);
-    Database::beginTransaction();
-    try{
-        Database::run("INSERT INTO fichas_tecnicas (client_id,restaurant_id,partida_id,name,name_en,season,year,portions,composition,elaboration,vajilla,temp_service,ratio_cost_income,non_food_cost,complexity_points,is_vegan,no_official_allergens,notes,vat_rate,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",[$clientId,!empty($body['restaurantId'])?(int)$body['restaurantId']:null,!empty($body['partidaId'])?(int)$body['partidaId']:null,$name,sanitize($body['nameEn']??''),sanitize($body['season']??''),!empty($body['year'])?(int)$body['year']:null,!empty($body['portions'])?(int)$body['portions']:1,sanitize($body['composition']??''),sanitize($body['elaboration']??''),sanitize($body['vajilla']??''),sanitize($body['tempService']??''),$body['ratioCostIncome']??0,$body['nonFoodCost']??0,!empty($body['complexityPoints'])?(int)$body['complexityPoints']:1,isset($body['isVegan'])?(int)$body['isVegan']:0,isset($body['noOfficialAllergens'])?(int)$body['noOfficialAllergens']:0,sanitize($body['notes']??''),$body['vatRate']??10,$user['email']]);
-        $newId=(int)Database::lastInsertId();
-        Database::commit();
-        logActivity($user['id'],$clientId,'create_ficha','ficha_tecnica',$newId);
-        Response::success(['id'=>$newId],'Ficha técnica creada correctamente',201);
-    }catch(Throwable $e){Database::rollback();Response::error('Error al crear ficha: '.$e->getMessage(),500);}
+    if(!in_array($user['role']??'',['admin','chef_ejecutivo','management','chef']))Response::forbidden('Sin permisos para crear recetas base');
+    Auth::blockIfReadOnly();
+    if(($user['role']??'')==='staff')Response::forbidden('El rol staff no puede crear recetas base');
+    $body=getBody();$name=sanitize($body['name']??'');if(!$name)Response::error('El nombre de la receta es requerido',400);
+    Database::run("INSERT INTO base_recipes (client_id,family_id,partida_id,name,description,elaboration,net_quantity,net_unit,portions,weighted_waste,waste_percent,notes,ingredients_text,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",[$clientId,!empty($body['familyId'])?(int)$body['familyId']:null,!empty($body['partidaId'])?(int)$body['partidaId']:null,$name,sanitize($body['description']??''),sanitize($body['procedureText']??''),!empty($body['yieldQuantity'])?(float)$body['yieldQuantity']:null,sanitize($body['yieldUnit']??''),!empty($body['portions'])?(int)$body['portions']:1,!empty($body['wastePercent'])?(float)$body['wastePercent']:0,!empty($body['wastePercent'])?(float)$body['wastePercent']:0,sanitize($body['notes']??''),sanitize($body['ingredientsText']??''),$user['email']]);
+    $newId=(int)Database::lastInsertId();
+    logActivity($user['id'],$clientId,'create_base_recipe','base_recipe',$newId);
+    Response::success(['id'=>$newId],'Receta base creada correctamente',201);
 }
 Response::error('Metodo no permitido',405);
