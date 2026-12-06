@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Search, Edit2, Trash2, X, BookOpen, ChevronLeft, ChevronRight, Calculator, Package, FileText, ExternalLink } from 'lucide-react'
+import { Plus, Search, Edit2, Trash2, X, BookOpen, ChevronLeft, ChevronRight, Calculator, Package, FileText, ExternalLink, Upload, CheckCircle, AlertCircle } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import toast from 'react-hot-toast'
 import api from '../../utils/api'
@@ -69,8 +69,15 @@ export default function BaseRecipesPage() {
   const [loadingFichas, setLoadingFichas] = useState(false)
   const [calculating, setCalculating] = useState(false)
   const [calcResult, setCalcResult] = useState(null)
+  // Importador
+  const [importModal, setImportModal] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [importedRecipe, setImportedRecipe] = useState(null)
+  const [importSaving, setImportSaving] = useState(false)
+  const [allRecipes, setAllRecipes] = useState([])
+  const [selectedRecipeIdx, setSelectedRecipeIdx] = useState(0)
   const limit = 25
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = ['admin','chef_ejecutivo','management'].includes(user?.role)
   const isChef = user?.role === 'chef'
   const isStaff = user?.role === 'staff'
   const canEdit = isAdmin || isChef
@@ -102,6 +109,40 @@ export default function BaseRecipesPage() {
       const r = await api.get(`/base-recipes/allergens/${id}`)
       setRecipeAllergens(r.data.allergens || [])
     } catch { setRecipeAllergens([]) }
+  }
+
+  const handleImportFile = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setImporting(true); setImportedRecipe(null); setAllRecipes([]); setSelectedRecipeIdx(0)
+    try {
+      const fd = new FormData(); fd.append('file', file)
+      const r = await api.post('/import/recipes-v2?action=parse', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+      const data = r.data
+      if (data.recipes && data.recipes.length > 1) {
+        setAllRecipes(data.recipes); setImportedRecipe(data.recipes[0]); setSelectedRecipeIdx(0)
+      } else if (data.recipe) {
+        setImportedRecipe(data.recipe); setAllRecipes([data.recipe])
+      } else {
+        toast.error('No se pudo extraer la receta')
+      }
+    } catch { toast.error('Error al procesar el archivo') }
+    finally { setImporting(false); e.target.value = '' }
+  }
+
+  const handleImportSaveBase = async () => {
+    if (!importedRecipe) return
+    setImportSaving(true)
+    try {
+      await api.post('/import/recipes-v2?action=save', { recipe: importedRecipe, type: 'base' })
+      toast.success('Receta base importada correctamente')
+      setImportModal(false); setImportedRecipe(null); setAllRecipes([]); load()
+    } catch { toast.error('Error al guardar la receta') }
+    finally { setImportSaving(false) }
+  }
+
+  const handleCreateProductImport = (name) => {
+    window.location.href = `/dashboard/products?createName=${encodeURIComponent(name)}`
   }
 
   const openCreate = () => {
@@ -162,7 +203,9 @@ export default function BaseRecipesPage() {
         nonFoodCost: recipe.non_food_cost || 0,
         notes: recipe.notes || '',
         ingredientsText: recipe.ingredients_text || '',
-        fechaCreacion: recipe.fecha_creacion || new Date().toISOString().slice(0,10)
+        fechaCreacion: recipe.fecha_creacion || new Date().toISOString().slice(0,10),
+        isVegan: !!recipe.is_vegan,
+        isVegetarian: !!recipe.is_vegetarian
       })
       } // fin if recipe.id === currentId
       // Mapear ingredientes directamente desde la API
@@ -212,6 +255,8 @@ export default function BaseRecipesPage() {
         wastePercent: parseFloat(data.wastePercent) || 0,
         notes: data.notes || '',
         ingredientsText: data.ingredientsText || '',
+        isVegan: data.isVegan ? 1 : 0,
+        isVegetarian: data.isVegetarian ? 1 : 0,
         fechaCreacion: data.fechaCreacion || new Date().toISOString().slice(0,10),
         ingredients: ingredients.filter(i => i.productId || i.subRecipeId).map((i, idx) => ({
           productId: i.productId || null,
@@ -405,7 +450,10 @@ export default function BaseRecipesPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div><h1 className="text-2xl font-bold text-symbio-black">Recetas Base</h1><p className="text-gray-500 text-sm">{total} recetas</p></div>
-        {canEdit && <button onClick={openCreate} className="btn-primary"><Plus size={18} />Nueva receta</button>}
+        {canEdit && <div className="flex gap-2">
+          <button onClick={() => { window.location.href = '/dashboard/fichas-tecnicas?openImport=1' }} className="btn-secondary"><Upload size={16} />Importar receta</button>
+          <button onClick={openCreate} className="btn-primary"><Plus size={18} />Nueva receta</button>
+        </div>}
       </div>
       <div className="relative"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} placeholder="Buscar receta..." className="input-field pl-9" /></div>
 
@@ -416,7 +464,11 @@ export default function BaseRecipesPage() {
           {recipes.map(r => (
             <div key={r.id} className="card hover:shadow-symbio-lg transition-shadow">
               <div className="mb-3">
-                <p className="font-bold text-symbio-black">{r.name}</p>
+                <div className="flex items-center gap-1 mb-1">
+                  <p className="font-bold text-symbio-black flex-1">{r.name}</p>
+                  {!!r.is_vegan && <span className="bg-green-500 text-white text-xs px-1.5 py-0.5 rounded-full" title="Vegano">🌱</span>}
+                  {!!r.is_vegetarian && <span className="bg-lime-500 text-white text-xs px-1.5 py-0.5 rounded-full" title="Vegetariano">🥦</span>}
+                </div>
                 <div className="flex items-center gap-2 mt-1 flex-wrap">
                   {r.family_name && <span className="text-xs text-gray-400">📁 {r.family_name}</span>}
                   {r.partida_name && <span className="text-xs text-gray-400">🍳 {r.partida_name}</span>}
@@ -559,6 +611,17 @@ export default function BaseRecipesPage() {
                   <div>
                     <label className="label">Notas</label>
                     <textarea {...register('notes')} rows={2} className="input-field" placeholder="Notas adicionales..." />
+                    {/* Opciones dietéticas */}
+                    <div className="flex flex-wrap gap-4 pt-2">
+                      <label className="flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" {...register('isVegan')} className="w-4 h-4 accent-green-500" />
+                        <span className="text-sm font-medium text-gray-700">🌱 Vegano</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" {...register('isVegetarian')} className="w-4 h-4 accent-lime-500" />
+                        <span className="text-sm font-medium text-gray-700">🥦 Vegetariano</span>
+                      </label>
+                    </div>
                   </div>
                   {/* Resumen costes */}
                   {ingredients.length > 0 && (
@@ -719,6 +782,121 @@ export default function BaseRecipesPage() {
           </div>
         </div>
       </div>
+      )}
+
+
+      {importModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-5xl my-4">
+            <div className="flex items-center justify-between p-5 border-b">
+              <div>
+                <h2 className="text-lg font-bold flex items-center gap-2"><Upload size={18} className="text-symbio-red" />Importar Receta Base</h2>
+                <p className="text-sm text-gray-500">PDF, DOCX, Excel, imagen o texto — máx 10MB</p>
+              </div>
+              <button onClick={() => { setImportModal(false); setImportedRecipe(null) }}><X size={20} /></button>
+            </div>
+            <div className="p-5 space-y-4">
+              {!importedRecipe && (
+                <div className="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center">
+                  <Upload size={32} className="mx-auto text-gray-400 mb-3" />
+                  <p className="text-gray-600 font-medium mb-1">Selecciona un archivo de receta</p>
+                  <p className="text-xs text-gray-400 mb-4">PDF, DOCX, XLS, XLSX, JPG, PNG, TXT</p>
+                  <label className="btn-primary cursor-pointer">
+                    {importing ? 'Procesando...' : 'Seleccionar archivo'}
+                    <input type="file" className="hidden" accept=".pdf,.docx,.doc,.xlsx,.xls,.txt,.jpg,.jpeg,.png,.webp" onChange={handleImportFile} disabled={importing} />
+                  </label>
+                  {importing && <div className="mt-4 flex justify-center"><div className="spinner w-8 h-8" /></div>}
+                </div>
+              )}
+              {importedRecipe && (
+                <div className="space-y-4">
+                  {allRecipes.length > 1 && (
+                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                      <p className="text-sm text-blue-700 font-medium mb-2">📚 {allRecipes.length} recetas detectadas — selecciona cuál importar:</p>
+                      <div className="flex flex-wrap gap-2">
+                        {allRecipes.map((r, i) => (
+                          <button key={i} onClick={() => { setSelectedRecipeIdx(i); setImportedRecipe(allRecipes[i]) }}
+                            className={`text-xs px-3 py-1 rounded-full border ${i === selectedRecipeIdx ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-blue-600 border-blue-300 hover:bg-blue-50'}`}>
+                            {r.name || `Receta ${i+1}`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="bg-green-50 border border-green-200 rounded-lg p-3 flex items-center gap-2">
+                    <CheckCircle size={16} className="text-green-600" />
+                    <span className="text-sm text-green-700 font-medium">Receta extraída — revisa y ajusta antes de guardar</span>
+                  </div>
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex items-start gap-2">
+                    <AlertCircle size={16} className="text-amber-600 mt-0.5 flex-shrink-0" />
+                    <span className="text-xs text-amber-700">Algunos formatos de receta pueden no importarse al 100%. Por favor revisa la información importada y corrige los datos antes de guardar.</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="label">Nombre *</label>
+                      <input value={importedRecipe.name} onChange={e => setImportedRecipe({...importedRecipe, name: e.target.value})} className="input-field" />
+                    </div>
+                    <div>
+                      <label className="label">Porciones</label>
+                      <input type="number" value={importedRecipe.portions} onChange={e => setImportedRecipe({...importedRecipe, portions: parseInt(e.target.value)||1})} className="input-field" min="1" />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="label mb-0">Ingredientes ({importedRecipe.ingredients?.length || 0})</label>
+                      <button onClick={() => setImportedRecipe({...importedRecipe, ingredients: [...(importedRecipe.ingredients||[]), {name:'',quantity:0,unit:'Kg.',matched:false}]})} className="btn-outline btn-sm text-xs"><Plus size={12} />Añadir</button>
+                    </div>
+                    <div className="space-y-2 max-h-56 overflow-y-auto">
+                      {(importedRecipe.ingredients||[]).map((ing, i) => (
+                        <div key={i} className={`grid grid-cols-12 gap-2 items-center p-2 rounded-lg ${ing.product_id ? 'bg-green-50' : 'bg-yellow-50'}`}>
+                          <div className="col-span-5">
+                            <ProductSearch
+                              products={products}
+                              value={ing.product_id}
+                              onChange={id => {
+                                const ings=[...importedRecipe.ingredients];
+                                const prod = products.find(p=>p.id===parseInt(id));
+                                ings[i]={...ings[i], product_id: id, matched: !!id,
+                                  name: prod ? prod.name : ings[i].name,
+                                  unit: prod ? (prod.unit||'Kg.') : ings[i].unit,
+                                  unit_cost: prod ? (prod.real_unit_cost||0) : 0
+                                };
+                                setImportedRecipe({...importedRecipe,ingredients:ings});
+                              }}
+                              placeholder={ing.name||'Buscar producto...'}
+                              onCreateProduct={handleCreateProductImport}
+                            />
+                          </div>
+                          <div className="col-span-2"><input type="number" step="0.001" value={ing.quantity} onChange={e => { const ings=[...importedRecipe.ingredients]; ings[i]={...ings[i],quantity:parseFloat(e.target.value)||0}; setImportedRecipe({...importedRecipe,ingredients:ings}) }} className="input-field text-xs py-1" /></div>
+                          <div className="col-span-2"><select value={ing.unit} onChange={e => { const ings=[...importedRecipe.ingredients]; ings[i]={...ings[i],unit:e.target.value}; setImportedRecipe({...importedRecipe,ingredients:ings}) }} className="input-field text-xs py-1"><option>Kg.</option><option>L.</option><option>Unidad</option><option>Bote</option></select></div>
+                          <div className="col-span-2 text-xs">{ing.product_id ? <span className="text-green-600 flex items-center gap-1"><CheckCircle size={11} />Match</span> : <span className="text-yellow-600 flex items-center gap-1"><AlertCircle size={11} />Sin match</span>}</div>
+                          <div className="col-span-1"><button onClick={() => { const ings=importedRecipe.ingredients.filter((_,j)=>j!==i); setImportedRecipe({...importedRecipe,ingredients:ings}) }} className="text-red-400 hover:text-red-600"><X size={14} /></button></div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="label">Elaboración</label>
+                    <textarea value={importedRecipe.elaboration||''} onChange={e => setImportedRecipe({...importedRecipe, elaboration: e.target.value})} rows={4} className="input-field resize-none text-sm" />
+                  </div>
+                  <div>
+                    <label className="label">Ingredientes redactados <span className="text-xs text-gray-400 font-normal">(texto libre)</span></label>
+                    <textarea
+                      value={importedRecipe.ingredients_text !== undefined ? importedRecipe.ingredients_text : (importedRecipe.ingredients||[]).map(i => `${i.quantity > 0 ? (i.quantity*1000).toFixed(0)+' '+i.unit+' ' : ''}${i.name}`).join('\n')}
+                      onChange={e => setImportedRecipe({...importedRecipe, ingredients_text: e.target.value})}
+                      rows={4} className="input-field resize-none text-sm"
+                      placeholder="Ej: 500 gr de harina"
+                    />
+                  </div>
+                  <div className="flex gap-3 pt-2 border-t">
+                    <button onClick={() => { setImportedRecipe(null); setAllRecipes([]) }} className="btn-outline flex-1">← Volver</button>
+                    <button onClick={handleImportSaveBase} disabled={importSaving} className="btn-primary flex-1">{importSaving ? 'Guardando...' : '💾 Guardar como Receta Base'}</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )
