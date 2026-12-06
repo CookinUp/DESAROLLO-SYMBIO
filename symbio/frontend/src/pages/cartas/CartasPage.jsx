@@ -24,8 +24,35 @@ function TabBtn({ id, active, onClick, icon: Icon, label }) {
   )
 }
 
-function RevisionPlatosToggle({ platosRev, totalUdsRev }) {
+function RevisionPlatosToggle({ platosRev, totalUdsRev, groupBySec = false, secciones = [] }) {
   const [show, setShow] = useState(false)
+  const clsColorMap = {ESTRELLA:'text-green-700 bg-green-50', VACA:'text-yellow-700 bg-yellow-50', PERRO:'text-red-700 bg-red-50', PUZZLE:'text-blue-700 bg-blue-50'}
+  const clsEmoji = {ESTRELLA:'⭐', VACA:'🐄', PERRO:'🐕', PUZZLE:'🧩'}
+  const renderRows = (platos, udsRef, showGlobal = false) => platos.map((p,pi) => {
+    const uds = parseFloat(p.uds_vendidas)||0
+    const pvp = parseFloat(p.pvp_sin_iva)||0
+    const fc = parseFloat(p.food_cost)||0
+    const margen = pvp - fc
+    const popular = udsRef > 0 ? (uds/udsRef*100) : 0
+    const facLinea = uds * pvp
+    const clsColor = clsColorMap[p.clasificacion] || ''
+    const clsGlobalColor = clsColorMap[p.clasificacion_global] || ''
+    return (
+      <tr key={pi}>
+        <td className="font-medium">{p.nombre_plato}</td>
+        <td className="text-center">{uds}</td>
+        <td className="text-right">{pvp.toFixed(2)}€</td>
+        <td className="text-right">{fc.toFixed(2)}€</td>
+        <td className={`text-right font-semibold ${margen>=0?'text-green-700':'text-red-600'}`}>{margen.toFixed(2)}€</td>
+        <td className="text-center">{popular.toFixed(2)}%</td>
+        <td className="text-right">{facLinea.toFixed(2)}€</td>
+        <td><span className={`px-1.5 py-0.5 rounded text-xs font-semibold ${clsColor}`}>{p.clasificacion||'—'}</span></td>
+        {showGlobal && <td><span className={`px-1.5 py-0.5 rounded text-xs font-semibold ${clsGlobalColor}`}>{p.clasificacion_global||'—'}</span></td>}
+      </tr>
+    )
+  })
+  const theadSec = <thead><tr><th>Plato</th><th style={{width:60}}>Uds.</th><th style={{width:70}}>PVP s/IVA</th><th style={{width:70}}>Coste/p.</th><th style={{width:70}}>Margen</th><th style={{width:65}}>Popular.</th><th style={{width:70}}>Facturac.</th><th style={{width:100}}>BCG Sección</th><th style={{width:100}}>BCG Global</th></tr></thead>
+  const thead = <thead><tr><th>Plato</th><th style={{width:60}}>Uds.</th><th style={{width:70}}>PVP s/IVA</th><th style={{width:70}}>Coste/p.</th><th style={{width:70}}>Margen</th><th style={{width:65}}>Popular.</th><th style={{width:70}}>Facturac.</th><th style={{width:100}}>Clasificación</th></tr></thead>
   return (
     <div className="mb-3">
       <button type="button" onClick={() => setShow(s => !s)} className="btn-secondary btn-sm mb-2 flex items-center gap-1">
@@ -33,32 +60,32 @@ function RevisionPlatosToggle({ platosRev, totalUdsRev }) {
       </button>
       {show && (
         <div className="table-container">
-          <table className="table text-xs">
-            <thead><tr><th>Plato</th><th style={{width:60}}>Uds.</th><th style={{width:70}}>PVP s/IVA</th><th style={{width:70}}>Coste/p.</th><th style={{width:70}}>Margen</th><th style={{width:65}}>Popular.</th><th style={{width:70}}>Facturac.</th><th style={{width:100}}>Clasificación</th></tr></thead>
-            <tbody>
-              {platosRev.map((p,pi) => {
-                const uds = parseFloat(p.uds_vendidas)||0
-                const pvp = parseFloat(p.pvp_sin_iva)||0
-                const fc = parseFloat(p.food_cost)||0
-                const margen = pvp - fc
-                const popular = totalUdsRev > 0 ? (uds/totalUdsRev*100) : 0
-                const facLinea = uds * pvp
-                const clsColor = {ESTRELLA:'text-green-700 bg-green-50', VACA:'text-yellow-700 bg-yellow-50', PERRO:'text-red-700 bg-red-50', PUZZLE:'text-blue-700 bg-blue-50'}[p.clasificacion] || ''
-                return (
-                  <tr key={pi}>
-                    <td className="font-medium">{p.nombre_plato}</td>
-                    <td className="text-center">{uds}</td>
-                    <td className="text-right">{pvp.toFixed(2)}€</td>
-                    <td className="text-right">{fc.toFixed(2)}€</td>
-                    <td className={`text-right font-semibold ${margen>=0?'text-green-700':'text-red-600'}`}>{margen.toFixed(2)}€</td>
-                    <td className="text-center">{popular.toFixed(2)}%</td>
-                    <td className="text-right">{facLinea.toFixed(2)}€</td>
-                    <td><span className={`px-1.5 py-0.5 rounded text-xs font-semibold ${clsColor}`}>{p.clasificacion||'—'}</span></td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          {groupBySec && secciones.length > 0 ? (() => {
+            const secIds = secciones.map(s => s.id)
+            const grupos = secciones.map(s => ({ nombre: s.nombre, platos: platosRev.filter(p => p.seccion_id === s.id) }))
+            const sinSec = platosRev.filter(p => !p.seccion_id || !secIds.includes(p.seccion_id))
+            return (
+              <div className="space-y-3">
+                {grupos.filter(g => g.platos.length > 0).map((g, gi) => {
+                  const udsGrupo = g.platos.reduce((s,p) => s + (parseFloat(p.uds_vendidas)||0), 0)
+                  return (
+                    <div key={gi}>
+                      <p className="text-xs font-bold text-gray-600 bg-symbio-beige px-2 py-1 rounded mb-1">📂 {g.nombre} ({g.platos.length} platos)</p>
+                      <table className="table text-xs w-full">{theadSec}<tbody>{renderRows(g.platos, udsGrupo, true)}</tbody></table>
+                    </div>
+                  )
+                })}
+                {sinSec.length > 0 && (
+                  <div>
+                    <p className="text-xs font-bold text-gray-500 bg-gray-100 px-2 py-1 rounded mb-1">📋 Sin sección ({sinSec.length} platos)</p>
+                    <table className="table text-xs w-full">{theadSec}<tbody>{renderRows(sinSec, sinSec.reduce((s,p)=>s+(parseFloat(p.uds_vendidas)||0),0), true)}</tbody></table>
+                  </div>
+                )}
+              </div>
+            )
+          })() : (
+            <table className="table text-xs">{thead}<tbody>{renderRows(platosRev, totalUdsRev)}</tbody></table>
+          )}
         </div>
       )}
     </div>
@@ -70,6 +97,8 @@ export default function CartasPage() {
   const [cartas, setCartas] = useState([])
   const [total, setTotal] = useState(0)
   const [meta, setMeta] = useState({ restaurants: [], business_clients: [], posiciones: [], seasons: [] })
+  const [chefsEjecutivos, setChefsEjecutivos] = useState([])
+  const [chefs, setChefs] = useState([])
   const [search, setSearch] = useState('')
   const [filterRest, setFilterRest] = useState('')
   const [page, setPage] = useState(1)
@@ -83,10 +112,14 @@ export default function CartasPage() {
   const [fichasDisponibles, setFichasDisponibles] = useState([])
   const [searchFicha, setSearchFicha] = useState('')
   const [showNewRevision, setShowNewRevision] = useState(false)
+  const [groupByPartida, setGroupByPartida] = useState(false)
+  const [secciones, setSecciones] = useState([])
+  const [showInactivas, setShowInactivas] = useState(false)
+  const [editingSeccion, setEditingSeccion] = useState(null) // id de sección en edición
   const [revisionData, setRevisionData] = useState({ fechaRevision: '', fechaInicio: '', fechaFin: '', cubiertosperiodo: '', facturacionTotal: '', notas: '', platos: [] })
   const [savingRevision, setSavingRevision] = useState(false)
   const limit = 20
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = ['admin','chef_ejecutivo','management'].includes(user?.role)
   const { register, handleSubmit, reset, watch, setValue, formState: { errors } } = useForm({ shouldUnregister: false })
 
   // Tabla de ratios por complejidad (igual que StaffTab)
@@ -94,14 +127,16 @@ export default function CartasPage() {
 
   const loadMeta = async () => {
     try { const r = await api.get('/cartas/meta'); setMeta(r.data) } catch {}
+    try { const r = await api.get('/users?role=chef_ejecutivo&limit=100'); setChefsEjecutivos(r.data.users || []) } catch {}
+    try { const r = await api.get('/users?role=chef&limit=100'); setChefs(r.data.users || []) } catch {}
   }
 
   const load = useCallback((forcePage) => {
     setLoading(true)
-    api.get('/cartas', { params: { search, restaurant_id: filterRest||undefined, page: forcePage ?? page, limit } })
+    api.get('/cartas', { params: { search, restaurant_id: filterRest||undefined, page: forcePage ?? page, limit, showInactive: showInactivas ? '1' : '0' } })
       .then(r => { setCartas(r.data.cartas || []); setTotal(r.data.total || 0) })
       .catch(() => {}).finally(() => setLoading(false))
-  }, [search, filterRest, page])
+  }, [search, filterRest, page, showInactivas])
 
   useEffect(() => { loadMeta() }, [])
   useEffect(() => { load() }, [load])
@@ -118,6 +153,9 @@ export default function CartasPage() {
       const r = await api.get(`/cartas/${c.id}`)
       const d = r.data.carta
       setCartaDetail(d)
+      const secLoaded = d.secciones || []
+      setSecciones(secLoaded)
+      if (secLoaded.length > 0) setGroupByPartida(true)
       // Calcular nivel de complejidad desde fichas técnicas
       const COMP_RATIOS = { 1: 40, 2: 35, 3: 25, 4: 18, 5: 12 }
       const fichasConComp = (d.fichas || []).filter(f => f.complexity_points > 0)
@@ -130,7 +168,7 @@ export default function CartasPage() {
       const ratioFinal = d.ratio_staff_objetivo || COMP_RATIOS[nivelFinal] || 35
       reset({
         name: d.name || '', season: d.season || 'TODO EL AÑO', year: d.year || '',
-        restaurantId: d.restaurant_id || '', businessClientId: d.business_client_id || '',
+        restaurantId: d.restaurant_id || '', businessClientId: d.business_client_id || '', chefEjecutivoId: d.chef_ejecutivo_id || '', chefId: d.chef_id || '',
         objetivoFoodCost: d.objetivo_food_cost || 25,
         precioMedioComida: d.precio_medio_comida || 0,
         precioMedioPlato: d.precio_medio_plato || 0,
@@ -138,7 +176,8 @@ export default function CartasPage() {
         cubiertosPrevistosDia: d.cubiertos_previstos_dia || 0,
         ratioStaffObjetivo: ratioFinal,
         nivelComplejidad: nivelFinal,
-        notes: d.notes || ''
+        notes: d.notes || '',
+        enVigor: d.en_vigor !== 0
       })
     } catch {} finally { setLoadingDetail(false) }
   }
@@ -150,11 +189,19 @@ export default function CartasPage() {
   const initNewRevision = () => {
     const today = new Date().toISOString().split('T')[0]
     const weekAgo = new Date(Date.now() - 7*86400000).toISOString().split('T')[0]
-    const platos = (cartaDetail?.fichas || []).map(f => ({
+    // Ordenar fichas por sección (igual que en composición)
+    const fichasOrdenadas = [...(cartaDetail?.fichas || [])].sort((a,b) => {
+      const oa = a.seccion_order ?? 9999; const ob = b.seccion_order ?? 9999
+      if (oa !== ob) return oa - ob
+      return (a.seccion_name||'').localeCompare(b.seccion_name||'')
+    })
+    const platos = fichasOrdenadas.map(f => ({
       fichaId: f.ficha_id,
       nombrePlato: f.ficha_name,
+      seccionName: f.seccion_name || (f.partida_name ? `[${f.partida_name}]` : 'Sin sección'),
+      seccionId: f.seccion_id || null,
       udsVendidas: '',
-      pvpSinIva: parseFloat(f.pvp || 0).toFixed(2),
+      pvpSinIva: parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : (f.pvp || 0)).toFixed(2),
       foodCost: parseFloat(f.cost_per_portion || 0).toFixed(2),
       clasificacion: ''
     }))
@@ -176,32 +223,81 @@ export default function CartasPage() {
       const facturacionDiaReal = dias > 0 ? facturacionTotal / dias : 0
       // Calcular datos de cada plato
       const totalUds = revisionData.platos.reduce((s, p) => s + (parseFloat(p.udsVendidas) || 0), 0)
-      const avgUds = totalUds > 0 ? totalUds / revisionData.platos.filter(p => parseFloat(p.udsVendidas) > 0).length : 0
-      const avgMargen = revisionData.platos.reduce((s, p) => {
-        const pvp = parseFloat(p.pvpSinIva) || 0
-        const fc = parseFloat(p.foodCost) || 0
-        return s + (pvp - fc)
-      }, 0) / revisionData.platos.length
+      const n = revisionData.platos.length
 
-      const platos = revisionData.platos.map(p => {
-        const uds = parseFloat(p.udsVendidas) || 0
-        const pvp = parseFloat(p.pvpSinIva) || 0
-        const fc = parseFloat(p.foodCost) || 0
-        const margen = pvp - fc
-        const facturacion = uds * pvp
-        const contrib = pvp > 0 ? margen / pvp : 0
-        // Clasificación automática basada en popularidad y margen
-        const altaPopularidad = uds >= avgUds
-        const altoMargen = margen >= avgMargen
-        let clasificacion = p.clasificacion // respetar si ya tiene
-        if (!clasificacion) {
-          if (altaPopularidad && altoMargen) clasificacion = 'ESTRELLA'
-          else if (altaPopularidad && !altoMargen) clasificacion = 'VACA'
-          else if (!altaPopularidad && altoMargen) clasificacion = 'PUZZLE'
-          else clasificacion = 'PERRO'
+      // Clasificación BCG — por partida si groupByPartida, global si no
+      const clasificarPlatos = (platosArr, udsTotal) => {
+        if (groupByPartida) {
+          // Agrupar por partida y calcular BCG dentro de cada grupo
+          const partidas = [...new Set(platosArr.map(p => p.seccionName || p.partidaName || 'Sin sección'))]
+          const resultado = []
+          for (const partida of partidas) {
+            const grupo = platosArr.filter(p => (p.seccionName || p.partidaName || 'Sin sección') === partida)
+            const udsGrupo = grupo.reduce((s, p) => s + (parseFloat(p.udsVendidas) || 0), 0)
+            const nGrupo = grupo.length
+            const umbralGrupo = nGrupo > 0 ? 0.70 * (100 / nGrupo) : 0
+            const avgMargenGrupo = grupo.reduce((s, p) => s + (parseFloat(p.pvpSinIva)||0) - (parseFloat(p.foodCost)||0), 0) / nGrupo
+            for (const p of grupo) {
+              const uds = parseFloat(p.udsVendidas) || 0
+              const pvp = parseFloat(p.pvpSinIva) || 0
+              const fc = parseFloat(p.foodCost) || 0
+              const margen = pvp - fc
+              const facturacion = uds * pvp
+              const contrib = pvp > 0 ? margen / pvp : 0
+              const popularPct = udsGrupo > 0 ? (uds / udsGrupo * 100) : 0
+              const altaPopularidad = popularPct >= umbralGrupo
+              const altoMargen = margen >= avgMargenGrupo
+              let clasificacion = p.clasificacion
+              if (!clasificacion) {
+                if (uds === 0) clasificacion = 'PERRO'
+                else if (altaPopularidad && altoMargen) clasificacion = 'ESTRELLA'
+                else if (altaPopularidad && !altoMargen) clasificacion = 'VACA'
+                else if (!altaPopularidad && altoMargen) clasificacion = 'PUZZLE'
+                else clasificacion = 'PERRO'
+              }
+              // Clasificación global (para comparar con la de sección)
+              const totalUdsAll = platosArr.reduce((s,q) => s + (parseFloat(q.udsVendidas)||0), 0)
+              const avgMargenAll = platosArr.reduce((s,q) => s + (parseFloat(q.pvpSinIva)||0) - (parseFloat(q.foodCost)||0), 0) / platosArr.length
+              const umbralAll = platosArr.length > 0 ? 0.70 * (100 / platosArr.length) : 0
+              const popularGlobal = totalUdsAll > 0 ? (uds / totalUdsAll * 100) : 0
+              let clasificacionGlobal = '—'
+              if (uds === 0) clasificacionGlobal = 'PERRO'
+              else if (popularGlobal >= umbralAll && margen >= avgMargenAll) clasificacionGlobal = 'ESTRELLA'
+              else if (popularGlobal >= umbralAll && margen < avgMargenAll) clasificacionGlobal = 'VACA'
+              else if (popularGlobal < umbralAll && margen >= avgMargenAll) clasificacionGlobal = 'PUZZLE'
+              else clasificacionGlobal = 'PERRO'
+              resultado.push({ ...p, clasificacion, clasificacionGlobal, margenBruto: margen.toFixed(4), facturacion: facturacion.toFixed(4), margenContribucion: contrib.toFixed(4), seccionId: p.seccionId || null })
+            }
+          }
+          return resultado
+        } else {
+          // BCG global (método original)
+          const umbralPopularidad = n > 0 ? 0.70 * (100 / n) : 0
+          const avgMargen = platosArr.reduce((s, p) => s + (parseFloat(p.pvpSinIva)||0) - (parseFloat(p.foodCost)||0), 0) / n
+          return platosArr.map(p => {
+            const uds = parseFloat(p.udsVendidas) || 0
+            const pvp = parseFloat(p.pvpSinIva) || 0
+            const fc = parseFloat(p.foodCost) || 0
+            const margen = pvp - fc
+            const facturacion = uds * pvp
+            const contrib = pvp > 0 ? margen / pvp : 0
+            const popularPct = udsTotal > 0 ? (uds / udsTotal * 100) : 0
+            const altaPopularidad = popularPct >= umbralPopularidad
+            const altoMargen = margen >= avgMargen
+            let clasificacion = p.clasificacion
+            if (!clasificacion) {
+              if (uds === 0) clasificacion = 'PERRO'
+              else if (altaPopularidad && altoMargen) clasificacion = 'ESTRELLA'
+              else if (altaPopularidad && !altoMargen) clasificacion = 'VACA'
+              else if (!altaPopularidad && altoMargen) clasificacion = 'PUZZLE'
+              else clasificacion = 'PERRO'
+            }
+            return { ...p, clasificacion, clasificacionGlobal: clasificacion, margenBruto: margen.toFixed(4), facturacion: facturacion.toFixed(4), margenContribucion: contrib.toFixed(4), seccionId: p.seccionId || null }
+          })
         }
-        return { ...p, clasificacion, margenBruto: margen.toFixed(4), facturacion: facturacion.toFixed(4), margenContribucion: contrib.toFixed(4) }
-      })
+      }
+
+      const platos = clasificarPlatos(revisionData.platos, totalUds)
       await api.post(`/cartas/revisiones/${modal.id}`, { ...revisionData, platos, diasPeriodo: dias, cubiertosperiodo: cubiertosTotal, facturacionDiaReal, facturacionTotal })
       toast.success('Revisión guardada correctamente')
       setShowNewRevision(false)
@@ -224,6 +320,47 @@ export default function CartasPage() {
   const onTabChange = async (tab) => {
     setActiveTab(tab)
     if (tab === 'ingredientes' && modal !== 'create' && modal?.id) await loadIngredientes(modal.id)
+  }
+
+  // ── Gestión de secciones ──
+  const addSeccion = async () => {
+    if (!modal || modal === 'create') return
+    try {
+      const r = await api.post(`/cartas/secciones/${modal.id}`, { nombre: 'Nueva sección' })
+      const updated = await api.get(`/cartas/${modal.id}`)
+      setCartaDetail(updated.data.carta)
+      setSecciones(updated.data.carta.secciones || [])
+      setEditingSeccion(r.data.id) // abrir edición inmediatamente
+    } catch (err) { toast.error(err.response?.data?.error || 'Error') }
+  }
+
+  const renameSeccion = async (id, nombre) => {
+    if (!nombre.trim()) return
+    try {
+      await api.put(`/cartas/secciones/${modal.id}/${id}`, { nombre })
+      const updated = await api.get(`/cartas/${modal.id}`)
+      setCartaDetail(updated.data.carta)
+      setSecciones(updated.data.carta.secciones || [])
+      setEditingSeccion(null)
+    } catch (err) { toast.error(err.response?.data?.error || 'Error') }
+  }
+
+  const deleteSeccion = async (id) => {
+    if (!confirm('¿Eliminar esta sección? Las fichas quedarán sin sección asignada.')) return
+    try {
+      await api.delete(`/cartas/secciones/${modal.id}/${id}`)
+      const updated = await api.get(`/cartas/${modal.id}`)
+      setCartaDetail(updated.data.carta)
+      setSecciones(updated.data.carta.secciones || [])
+    } catch (err) { toast.error(err.response?.data?.error || 'Error') }
+  }
+
+  const assignFichaToSeccion = async (fichaId, seccionId) => {
+    try {
+      await api.put(`/cartas/fichas/${modal.id}`, { fichaId, seccionId: seccionId || null })
+      const updated = await api.get(`/cartas/${modal.id}`)
+      setCartaDetail(updated.data.carta)
+    } catch (err) { toast.error(err.response?.data?.error || 'Error') }
   }
 
   const searchFichas = async (q) => {
@@ -266,6 +403,24 @@ export default function CartasPage() {
     catch (err) { toast.error(err.response?.data?.error || 'Error') }
   }
 
+  const toggleActivaCarta = async (c) => {
+    const nuevoEstado = c.is_active === 0 ? true : false
+    try {
+      await api.put(`/cartas/${c.id}`, { isActive: nuevoEstado })
+      toast.success(nuevoEstado ? 'Carta activada ✅' : 'Carta desactivada ⚫')
+      load()
+    } catch(e) { toast.error('Error al cambiar estado') }
+  }
+
+  const toggleEnVigor = async (c) => {
+    const nuevoEstado = c.en_vigor === 0 ? true : false
+    try {
+      await api.put(`/cartas/${c.id}`, { enVigor: nuevoEstado })
+      toast.success(nuevoEstado ? 'Carta marcada como En Vigor ✅' : 'Carta marcada como No en Vigor ⚫')
+      load()
+    } catch(e) { toast.error('Error al cambiar estado') }
+  }
+
   const openPdf = (id, mode) => {
     const token = localStorage.getItem('accessToken')
     window.open(`/api/cartas/pdf/${id}?token=${token}&mode=${mode}`, '_blank')
@@ -285,6 +440,11 @@ export default function CartasPage() {
     const token = localStorage.getItem('accessToken')
     window.open(`/api/cartas/appcc-pdf/${id}?token=${token}`, '_blank')
   }
+  const openSalaPdf = (id) => {
+    const token = localStorage.getItem('accessToken')
+    window.open(`/api/cartas/sala-pdf/${id}?token=${token}`, '_blank')
+  }
+
   const openListadoPdf = (id) => {
     const token = localStorage.getItem('accessToken')
     window.open(`/api/cartas/listado-pdf/${id}?token=${token}`, '_blank')
@@ -303,18 +463,23 @@ export default function CartasPage() {
   const calcAnalisis = () => {
     if (!cartaDetail?.fichas?.length) return null
     const fichas = cartaDetail.fichas
+    // Agrupar por sección para análisis
+    const seccionesAnalisis = secciones.length > 0
+      ? secciones.map(s => ({ id: s.id, nombre: s.nombre, fichas: fichas.filter(f => f.seccion_id === s.id) }))
+      : null
+    const fichasSinSeccion = fichas.filter(f => !f.seccion_id)
     const n = fichas.length
     const avgCost = fichas.reduce((s, f) => s + (parseFloat(f.cost_per_portion) || 0), 0) / n
-    const avgPvp = fichas.reduce((s, f) => s + (parseFloat(f.pvp) || 0), 0) / n
+    const avgPvp = fichas.reduce((s, f) => s + (parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : f.pvp) || 0), 0) / n
     const avgRatio = fichas.reduce((s, f) => s + (parseFloat(f.ratio_cost_income) || 0), 0) / n
-    const prices = fichas.map(f => parseFloat(f.pvp) || 0).filter(p => p > 0).sort((a, b) => a - b)
+    const prices = fichas.map(f => parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : f.pvp) || 0).filter(p => p > 0).sort((a, b) => a - b)
     const minPrice = prices[0] || 0; const maxPrice = prices[prices.length - 1] || 0
     const dispersion = minPrice > 0 ? maxPrice / minPrice : 0
     const interval = (maxPrice - minPrice) / 3
     const lowCut = minPrice + interval; const highCut = minPrice + interval * 2
-    const low = fichas.filter(f => (parseFloat(f.pvp) || 0) <= lowCut).length
-    const mid = fichas.filter(f => { const p = parseFloat(f.pvp) || 0; return p > lowCut && p <= highCut }).length
-    const high = fichas.filter(f => (parseFloat(f.pvp) || 0) > highCut).length
+    const low = fichas.filter(f => (parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : f.pvp) || 0) <= lowCut).length
+    const mid = fichas.filter(f => { const p = parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : f.pvp) || 0; return p > lowCut && p <= highCut }).length
+    const high = fichas.filter(f => (parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : f.pvp) || 0) > highCut).length
     return { total: n, avgCost, avgPvp, avgRatio, minPrice, maxPrice, dispersion, lowCut, highCut, low, mid, high }
   }
 
@@ -324,7 +489,9 @@ export default function CartasPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-start justify-between flex-wrap gap-3">
         <div><h1 className="text-2xl font-bold text-symbio-black">Cartas</h1><p className="text-gray-500 text-sm">{total} cartas</p></div>
-        {isAdmin && <button onClick={openCreate} className="btn-primary btn-sm"><Plus size={15} />Nueva Carta</button>}
+        <div className="flex items-center gap-2 flex-wrap">
+            {isAdmin && <button onClick={openCreate} className="btn-primary btn-sm"><Plus size={15} />Nueva Carta</button>}
+          </div>
       </div>
       <div className="flex gap-3 flex-wrap">
         <div className="relative flex-1 min-w-[200px]"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} placeholder="Buscar carta..." className="input-field pl-9" /></div>
@@ -342,7 +509,14 @@ export default function CartasPage() {
             {cartas.map(c => (
               <div key={c.id} className="bg-white rounded-xl shadow-symbio hover:shadow-symbio-lg transition-shadow p-4">
                 <div className="flex items-start justify-between mb-2">
-                  <div className="flex-1 min-w-0"><h3 className="font-semibold text-sm text-symbio-black truncate">{c.name}</h3><p className="text-xs text-gray-400 mt-0.5">{c.season} {c.year ? `· ${c.year}` : ''}</p></div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <h3 className="font-semibold text-sm text-symbio-black truncate">{c.name}</h3>
+                      {c.is_active === 0 && <span className="text-xs bg-gray-100 text-gray-400 rounded-full px-2 py-0.5 flex-shrink-0">Inactiva</span>}
+                      {c.en_vigor === 0 && c.is_active !== 0 && <span className="text-xs bg-amber-100 text-amber-600 rounded-full px-2 py-0.5 flex-shrink-0">No en vigor</span>}
+                    </div>
+                    <p className="text-xs text-gray-400 mt-0.5">{c.season} {c.year ? `· ${c.year}` : ''}</p>
+                  </div>
                   <span className="badge-blue text-xs ml-2 flex-shrink-0">{c.ficha_count} fichas</span>
                 </div>
                 {c.restaurant_name && <p className="text-xs text-gray-500 mb-1 truncate">{c.restaurant_name}</p>}
@@ -354,6 +528,15 @@ export default function CartasPage() {
                   <button onClick={() => openAllergensPdf(c.id)} className="btn-outline btn-sm" title="PDF Alérgenos"><AlertTriangle size={12} /></button>
                   <button onClick={() => openIngredientesPdf(c.id)} className="btn-secondary btn-sm" title="Ingredientes PDF"><ShoppingBag size={12} /></button>
                   <button onClick={() => openExcel(c.id)} className="btn-secondary btn-sm" title="Excel Escandallos"><FileSpreadsheet size={12} /></button>
+                  {isAdmin && (
+                    <button
+                      onClick={() => toggleEnVigor(c)}
+                      className={`btn-sm flex-shrink-0 ${c.en_vigor !== 0 ? 'btn-outline' : 'btn-secondary'}`}
+                      title={c.en_vigor !== 0 ? 'Marcar como No en Vigor' : 'Marcar como En Vigor'}
+                    >
+                      {c.en_vigor !== 0 ? '🟢' : '⚫'}
+                    </button>
+                  )}
                   {isAdmin && <button onClick={() => deleteCarta(c.id)} className="btn-danger btn-sm"><Trash2 size={12} /></button>}
                 </div>
               </div>
@@ -364,7 +547,7 @@ export default function CartasPage() {
       <Pagination page={page} total={total} limit={limit} onPageChange={setPage} />
       {modal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center p-1 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-symbio-lg w-full max-w-6xl my-2 sm:my-4">
+          <div className="bg-white rounded-2xl shadow-symbio-lg w-full max-w-7xl my-2 sm:my-4">
             <div className="p-4 sm:p-5 border-b sticky top-0 bg-white rounded-t-2xl z-10">
               <div className="flex items-center justify-between mb-2 sm:mb-0">
                 <h2 className="text-lg font-bold">{modal === 'create' ? 'Nueva Carta' : modal.name}</h2>
@@ -379,6 +562,7 @@ export default function CartasPage() {
                   <button onClick={() => openIngredientesPdf(modal.id)} className="btn-secondary btn-sm text-xs"><ShoppingBag size={12} />Ingredientes PDF</button>
                   <button onClick={() => openAppccPdf(modal.id)} className="btn-outline btn-sm text-xs"><Shield size={12} />APPCC PDF</button>
                   <button onClick={() => openListadoPdf(modal.id)} className="btn-secondary btn-sm text-xs"><List size={12} />Listado platos</button>
+                  <button onClick={() => openSalaPdf(modal.id)} className="btn-outline btn-sm text-xs"><Users size={12} />Guía Sala</button>
                   <button onClick={() => openExcel(modal.id)} className="btn-secondary btn-sm text-xs"><FileSpreadsheet size={12} />Excel</button>
                 </div>
               )}
@@ -396,6 +580,8 @@ export default function CartasPage() {
                       <div><label className="label">Temporada</label><select {...register('season')} className="input-field">{meta.seasons.map(s => <option key={s} value={s}>{s}</option>)}</select></div>
                       <div><label className="label">Año</label><input {...register('year')} type="number" min="2020" max="2030" className="input-field" /></div>
                       <div><label className="label">Restaurante</label><select {...register('restaurantId')} className="input-field"><option value="">Sin restaurante</option>{meta.restaurants.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></div>
+                      <div><label className="label">Chef Ejecutivo</label><select {...register('chefEjecutivoId')} className="input-field"><option value="">Sin asignar</option>{chefsEjecutivos.map(u => <option key={u.id} value={u.id}>{u.first_name} {u.last_name}</option>)}</select></div>
+                      <div><label className="label">Chef / Jefe de cocina</label><select {...register('chefId')} className="input-field"><option value="">Sin asignar</option>{chefs.map(u => <option key={u.id} value={u.id}>{u.first_name} {u.last_name}</option>)}</select></div>
                       <div><label className="label">Cliente</label><select {...register('businessClientId')} className="input-field"><option value="">Sin cliente</option>{meta.business_clients.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
                     </div>
                     <div className="bg-symbio-beige rounded-xl p-4">
@@ -438,6 +624,19 @@ export default function CartasPage() {
                       </div>
                     </div>
                     <div><label className="label">Notas</label><textarea {...register('notes')} rows={3} className="input-field resize-none" /></div>
+                    {/* Check En vigor */}
+                    <div className="flex items-center gap-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                      <input
+                        type="checkbox"
+                        id="enVigor"
+                        {...register('enVigor')}
+                        className="w-4 h-4 accent-symbio-red"
+                      />
+                      <label htmlFor="enVigor" className="cursor-pointer">
+                        <span className="text-sm font-semibold text-gray-700">Carta en vigor</span>
+                        <p className="text-xs text-gray-500">Marca esta carta como actualmente en uso en el restaurante. Solo las cartas en vigor aparecen en el dashboard y en los análisis.</p>
+                      </label>
+                    </div>
                     {/* Panel comparativa objetivos vs real */}
                     {modal !== 'create' && cartaDetail?.revisiones?.length > 0 && (() => {
                       const lastRev = cartaDetail.revisiones[0]
@@ -465,7 +664,7 @@ export default function CartasPage() {
                       fichas.forEach(f => {
                         const plato = platosRev.find(p => p.ficha_id === f.ficha_id)
                         const uds = plato ? (parseFloat(plato.uds_vendidas) || 0) : 0
-                        const pvp = parseFloat(f.pvp || 0)
+                        const pvp = parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : (f.pvp || 0))
                         const coste = parseFloat(f.cost_per_portion || 0)
                         totalVentas += uds
                         totalCoste += uds * coste
@@ -477,7 +676,7 @@ export default function CartasPage() {
                       const objFactDia = objCubiertos > 0 && objTicket > 0 ? objCubiertos * objTicket : 0
                       // Ratio staff real: cubiertos/día ÷ staff total (desde estructura de staff si existe)
                       const staffTotal = cartaDetail.staffEstructura?.staff_total || 0
-                      const realRatioStaff = staffTotal > 0 && objCubiertos > 0 ? objCubiertos / staffTotal : 0
+                      const realRatioStaff = staffTotal > 0 && realCubiertosDia > 0 ? realCubiertosDia / staffTotal : 0
                       const diff = (real, obj) => obj > 0 ? ((real/obj)-1)*100 : 0
                       const MetricCard = ({label, obj, real, unit='€', inverse=false, decimals=2}) => {
                         const d = diff(real, obj)
@@ -530,17 +729,139 @@ export default function CartasPage() {
                 {activeTab === 'composicion' && (
                   <div className="space-y-4">
                     {modal !== 'create' ? (<>
+                      {/* Buscador de fichas */}
                       <div>
                         <label className="label">Añadir ficha técnica</label>
                         <div className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" /><input value={searchFicha} onChange={e => { setSearchFicha(e.target.value); searchFichas(e.target.value) }} placeholder="Buscar ficha técnica..." className="input-field pl-8 text-sm" /></div>
-                        {fichasDisponibles.length > 0 && (<div className="mt-1 border border-gray-200 rounded-xl overflow-hidden shadow-symbio max-h-48 overflow-y-auto">{fichasDisponibles.map(f => (<button key={f.id} type="button" onClick={() => addFicha(f.id)} className="w-full text-left px-3 py-2 hover:bg-symbio-beige text-sm border-b border-gray-50 last:border-0 flex items-center justify-between"><span>{f.name}</span><span className="text-xs text-gray-400">{f.partida_name || '—'}</span></button>))}</div>)}
-                      </div>
-                      <div>
-                        <p className="font-semibold text-sm mb-2">Fichas en la carta ({cartaDetail?.fichas?.length || 0})</p>
-                        {!cartaDetail?.fichas?.length ? (<div className="text-center py-8 text-gray-400 border-2 border-dashed rounded-xl text-sm">Sin fichas. Busca y añade fichas técnicas.</div>) : (
-                          <div className="table-container"><table className="table text-xs"><thead><tr><th>Plato</th><th>Partida</th><th>Pers.</th><th>Coste</th><th>PVP</th><th>Ratio</th><th style={{width:30}}></th></tr></thead><tbody>{cartaDetail.fichas.map(f => (<tr key={f.ficha_id}><td className="font-medium"><button type="button" onClick={() => { setModal(null); window.location.href = `/dashboard/fichas-tecnicas?openId=${f.ficha_id}` }} className="text-left hover:text-symbio-red hover:underline transition-colors">{f.ficha_name}</button></td><td className="text-gray-500">{f.partida_name || '—'}</td><td className="text-center">{f.portions}</td><td className="text-green-700">{f.cost_per_portion > 0 ? `${parseFloat(f.cost_per_portion).toFixed(2)}€` : '—'}</td><td className="text-symbio-red font-bold">{f.pvp > 0 ? `${parseFloat(f.pvp).toFixed(2)}€` : '—'}</td><td className="text-center">{f.ratio_cost_income > 0 ? `${f.ratio_cost_income}%` : '—'}</td><td><button type="button" onClick={() => removeFicha(f.ficha_id)} className="text-red-400 hover:text-red-600"><X size={14} /></button></td></tr>))}</tbody></table></div>
+                        {fichasDisponibles.length > 0 && (
+                          <div className="mt-1 border border-gray-200 rounded-xl overflow-hidden shadow-symbio max-h-48 overflow-y-auto">
+                            {fichasDisponibles.map(f => (
+                              <button key={f.id} type="button" onClick={() => addFicha(f.id)} className="w-full text-left px-3 py-2 hover:bg-symbio-beige text-sm border-b border-gray-50 last:border-0 flex items-center justify-between">
+                                <span>{f.name}</span><span className="text-xs text-gray-400">{f.partida_name || '—'}</span>
+                              </button>
+                            ))}
+                          </div>
                         )}
                       </div>
+
+                      {/* Gestión de secciones */}
+                      <div className="flex items-center justify-between">
+                        <p className="font-semibold text-sm">Secciones de la carta ({secciones.length})</p>
+                        <button type="button" onClick={addSeccion} className="btn-outline btn-sm text-xs"><Plus size={12} />Añadir sección</button>
+                      </div>
+
+                      {secciones.length === 0 && (
+                        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-700">
+                          💡 <strong>Sin secciones definidas.</strong> Añade secciones (Entrantes, Principales, Postres...) para organizar la carta y mejorar el análisis BCG por sección.
+                        </div>
+                      )}
+
+                      {/* Fichas sin sección */}
+                      {(() => {
+                        const sinSeccion = (cartaDetail?.fichas || []).filter(f => !f.seccion_id)
+                        const conSeccion = (cartaDetail?.fichas || []).filter(f => f.seccion_id)
+                        return (
+                          <div className="space-y-3">
+                            {/* Secciones con sus fichas */}
+                            {secciones.map(sec => {
+                              const fichasSec = (cartaDetail?.fichas || []).filter(f => f.seccion_id === sec.id)
+                              return (
+                                <div key={sec.id} className="border border-gray-200 rounded-xl overflow-hidden">
+                                  <div className="bg-symbio-beige px-3 py-2 flex items-center justify-between">
+                                    {editingSeccion === sec.id ? (
+                                      <input
+                                        autoFocus
+                                        defaultValue={sec.nombre}
+                                        onBlur={e => renameSeccion(sec.id, e.target.value)}
+                                        onKeyDown={e => { if(e.key==='Enter') renameSeccion(sec.id, e.target.value); if(e.key==='Escape') setEditingSeccion(null) }}
+                                        className="input-field text-sm py-0.5 px-2 flex-1 mr-2"
+                                      />
+                                    ) : (
+                                      <button type="button" onClick={() => setEditingSeccion(sec.id)} className="font-semibold text-sm text-symbio-black hover:text-symbio-red flex items-center gap-1">
+                                        📂 {sec.nombre} <span className="text-gray-400 font-normal text-xs">({fichasSec.length} platos)</span>
+                                      </button>
+                                    )}
+                                    <button type="button" onClick={() => deleteSeccion(sec.id)} className="text-red-400 hover:text-red-600 ml-2"><X size={14} /></button>
+                                  </div>
+                                  {fichasSec.length === 0 ? (
+                                    <div className="text-center py-3 text-gray-400 text-xs">Sin fichas en esta sección</div>
+                                  ) : (
+                                    <div className="overflow-x-auto">
+                                    <table className="table text-xs w-full" >
+                                      <thead><tr><th>Plato</th><th className="hidden sm:table-cell">Partida</th><th className="hidden sm:table-cell text-right" style={{width:60}}>Coste</th><th className="hidden sm:table-cell text-right" style={{width:55}}>PVP</th>{secciones.length > 0 && <th className="hidden sm:table-cell" style={{width:90}}>Sección</th>}<th style={{width:30}}></th></tr></thead>
+                                      <tbody>
+                                        {fichasSec.map(f => (
+                                          <tr key={f.ficha_id}>
+                                            <td className="font-medium">
+                                              <button type="button" onClick={() => { setModal(null); window.location.href = `/dashboard/fichas-tecnicas?openId=${f.ficha_id}` }} className="text-left hover:text-symbio-red hover:underline leading-tight">{f.ficha_name}</button>
+                                              <div className="sm:hidden flex gap-2 mt-0.5 text-xs">
+                                                {f.partida_name && <span className="text-gray-400">{f.partida_name}</span>}
+                                                <span className="text-green-700 font-medium">{f.cost_per_portion > 0 ? `${parseFloat(f.cost_per_portion).toFixed(2)}€` : ''}</span>
+                                                <span className="text-symbio-red font-bold">{(parseFloat(f.pvp_deseado) > 0 ? parseFloat(f.pvp_deseado) : parseFloat(f.pvp)) > 0 ? `${(parseFloat(f.pvp_deseado) > 0 ? parseFloat(f.pvp_deseado) : parseFloat(f.pvp)).toFixed(2)}€` : ''}</span>
+                                              </div>
+                                            </td>
+                                            <td className="hidden sm:table-cell text-gray-400 text-xs">{f.partida_name || '—'}</td>
+                                            <td className="hidden sm:table-cell text-green-700 text-right">{f.cost_per_portion > 0 ? `${parseFloat(f.cost_per_portion).toFixed(2)}€` : '—'}</td>
+                                            <td className="hidden sm:table-cell text-symbio-red font-bold text-right">{(parseFloat(f.pvp_deseado) > 0 ? parseFloat(f.pvp_deseado) : parseFloat(f.pvp)) > 0 ? `${(parseFloat(f.pvp_deseado) > 0 ? parseFloat(f.pvp_deseado) : parseFloat(f.pvp)).toFixed(2)}€` : '—'}</td>
+                                            <td className="hidden sm:table-cell">
+                                              <select value={f.seccion_id || ''} onChange={e => assignFichaToSeccion(f.ficha_id, e.target.value ? parseInt(e.target.value) : null)} className="border border-gray-300 rounded text-xs py-0.5 px-1 bg-white" style={{fontSize:'11px',maxWidth:'110px'}}>
+                                                <option value="">Sin sección</option>
+                                                {secciones.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+                                              </select>
+                                            </td>
+                                            <td><button type="button" onClick={() => removeFicha(f.ficha_id)} className="text-red-400 hover:text-red-600"><X size={14} /></button></td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                    </div>
+                                  )}
+                                </div>
+                              )
+                            })}
+
+                            {/* Fichas sin sección asignada */}
+                            {sinSeccion.length > 0 && (
+                              <div className="border border-dashed border-gray-300 rounded-xl overflow-hidden">
+                                <div className="bg-gray-50 px-3 py-2">
+                                  <p className="text-xs text-gray-500 font-medium">📋 Sin sección ({sinSeccion.length} platos)</p>
+                                </div>
+                                <div className="overflow-x-auto">
+                                <table className="table text-xs w-full" >
+                                  <thead><tr><th>Plato</th><th className="hidden sm:table-cell">Partida</th><th className="hidden sm:table-cell text-right" style={{width:60}}>Coste</th><th className="hidden sm:table-cell text-right" style={{width:55}}>PVP</th>{secciones.length > 0 && <th className="hidden sm:table-cell" style={{width:90}}>Sección</th>}<th style={{width:30}}></th></tr></thead>
+                                  <tbody>
+                                    {sinSeccion.map(f => (
+                                      <tr key={f.ficha_id}>
+                                        <td className="font-medium">
+                                          <button type="button" onClick={() => { setModal(null); window.location.href = `/dashboard/fichas-tecnicas?openId=${f.ficha_id}` }} className="text-left hover:text-symbio-red hover:underline leading-tight">{f.ficha_name}</button>
+                                          <div className="sm:hidden flex gap-2 mt-0.5 text-xs">
+                                            {f.partida_name && <span className="text-gray-400">{f.partida_name}</span>}
+                                            <span className="text-green-700 font-medium">{f.cost_per_portion > 0 ? `${parseFloat(f.cost_per_portion).toFixed(2)}€` : ''}</span>
+                                            <span className="text-symbio-red font-bold">{(parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : f.pvp)) > 0 ? `${parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : f.pvp).toFixed(2)}€` : ''}</span>
+                                          </div>
+                                        </td>
+                                        <td className="hidden sm:table-cell text-gray-400 text-xs">{f.partida_name || '—'}</td>
+                                        <td className="hidden sm:table-cell text-green-700 text-right">{f.cost_per_portion > 0 ? `${parseFloat(f.cost_per_portion).toFixed(2)}€` : '—'}</td>
+                                        <td className="hidden sm:table-cell text-symbio-red font-bold text-right">{(parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : f.pvp)) > 0 ? `${parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : f.pvp).toFixed(2)}€` : '—'}</td>
+                                        {secciones.length > 0 && (
+                                          <td className="hidden sm:table-cell">
+                                            <select value="" onChange={e => assignFichaToSeccion(f.ficha_id, e.target.value ? parseInt(e.target.value) : null)} className="border border-gray-300 rounded text-xs py-0.5 px-1 bg-white" style={{fontSize:'11px',maxWidth:'100px'}}>
+                                              <option value="">Asignar...</option>
+                                              {secciones.map(s => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+                                            </select>
+                                          </td>
+                                        )}
+                                        <td><button type="button" onClick={() => removeFicha(f.ficha_id)} className="text-red-400 hover:text-red-600"><X size={14} /></button></td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })()}
                     </>) : <div className="text-center py-8 text-gray-400 text-sm">Guarda la carta primero para añadir fichas técnicas.</div>}
                     <div className="flex justify-end pt-4 border-t"><button type="button" onClick={() => setModal(null)} className="btn-secondary">Cerrar</button></div>
                   </div>
@@ -548,6 +869,7 @@ export default function CartasPage() {
                 {activeTab === 'analisis' && (
                   <div className="space-y-4">
                     {!analisis ? <div className="text-center py-8 text-gray-400 text-sm">Añade fichas técnicas para ver el análisis.</div> : (<>
+                      <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-700 mb-2">📊 <strong>Análisis estático</strong> — Basado en los precios y costes actuales de la carta, sin datos de ventas. Para el food cost real ponderado por ventas, usa el tab <strong>Revisión</strong>.</div>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <div className="card text-center py-3"><p className="text-xs text-gray-500">Total platos</p><p className="text-2xl font-bold">{analisis.total}</p></div>
                         <div className="card text-center py-3"><p className="text-xs text-gray-500">Coste medio</p><p className="text-2xl font-bold text-green-700">{analisis.avgCost.toFixed(2)}€</p></div>
@@ -555,9 +877,65 @@ export default function CartasPage() {
                         <div className="card text-center py-3"><p className="text-xs text-gray-500">Ratio medio</p><p className="text-2xl font-bold text-gray-700">{analisis.avgRatio.toFixed(1)}%</p></div>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="card"><p className="font-semibold text-sm mb-3">Dispersión de precios</p><div className="space-y-2 text-sm"><div className="flex justify-between"><span className="text-gray-500">Precio más bajo</span><span className="font-medium">{analisis.minPrice.toFixed(2)}€</span></div><div className="flex justify-between"><span className="text-gray-500">Precio más alto</span><span className="font-medium">{analisis.maxPrice.toFixed(2)}€</span></div><div className="flex justify-between"><span className="text-gray-500">Coeficiente dispersión</span><span className={`font-bold ${analisis.dispersion > 3.5 ? 'text-red-600' : 'text-green-600'}`}>{analisis.dispersion.toFixed(2)}</span></div></div></div>
+                        <div className="card"><p className="font-semibold text-sm mb-3">Dispersión de precios</p><div className="space-y-2 text-sm"><div className="flex justify-between"><span className="text-gray-500">Precio más bajo</span><span className="font-medium">{analisis.minPrice.toFixed(2)}€</span></div><div className="flex justify-between"><span className="text-gray-500">Precio más alto</span><span className="font-medium">{analisis.maxPrice.toFixed(2)}€</span></div><div className="flex justify-between"><span className="text-gray-500">Coeficiente dispersión</span><span className={`font-bold ${analisis.dispersion > 3.5 ? 'text-red-600' : analisis.dispersion > 2.5 ? 'text-amber-500' : 'text-green-600'}`}>{analisis.dispersion.toFixed(2)}{analisis.dispersion > 3.5 ? ' ⚠️ Muy alta' : analisis.dispersion > 2.5 ? ' ⚠️ Alta' : ' ✓'}</span></div></div></div>
                         <div className="card"><p className="font-semibold text-sm mb-3">Gama de precios</p><div className="space-y-2 text-sm"><div className="flex justify-between items-center"><span className="text-gray-500">Gama baja (≤{analisis.lowCut.toFixed(2)}€)</span><span className="badge-blue">{analisis.low} platos</span></div><div className="flex justify-between items-center"><span className="text-gray-500">Gama media</span><span className="badge-green">{analisis.mid} platos</span></div><div className="flex justify-between items-center"><span className="text-gray-500">Gama alta (≥{analisis.highCut.toFixed(2)}€)</span><span className="badge-yellow">{analisis.high} platos</span></div></div></div>
                       </div>
+                    {/* Análisis por secciones */}
+                    {analisis && secciones.length > 0 && (
+                      <div className="space-y-3">
+                        <p className="font-semibold text-sm text-gray-700 border-b pb-2">📂 Análisis por sección</p>
+                        {secciones.map(sec => {
+                          const fichasSec = (cartaDetail?.fichas || []).filter(f => f.seccion_id === sec.id)
+                          if (fichasSec.length === 0) return <div key={sec.id} className="text-xs text-gray-400 italic">📂 {sec.nombre} — sin fichas</div>
+                          const pvps = fichasSec.map(f => parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : f.pvp)||0).filter(p=>p>0)
+                          const costs = fichasSec.map(f => parseFloat(f.cost_per_portion)||0).filter(c=>c>0)
+                          const avgPvp = pvps.length ? pvps.reduce((a,b)=>a+b,0)/pvps.length : 0
+                          const avgCost = costs.length ? costs.reduce((a,b)=>a+b,0)/costs.length : 0
+                          const avgRatio = avgPvp > 0 ? (avgCost/avgPvp)*100 : 0
+                          const minP = pvps.length ? Math.min(...pvps) : 0
+                          const maxP = pvps.length ? Math.max(...pvps) : 0
+                          const disp = minP > 0 ? maxP/minP : 0
+                          const interval = (maxP - minP) / 3
+                          const lowCut = minP + interval; const highCut = minP + interval * 2
+                          const low = fichasSec.filter(f => (parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : f.pvp)||0) <= lowCut).length
+                          const mid = fichasSec.filter(f => { const p=parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : f.pvp)||0; return p>lowCut&&p<=highCut }).length
+                          const high = fichasSec.filter(f => (parseFloat(parseFloat(f.pvp_deseado) > 0 ? f.pvp_deseado : f.pvp)||0) > highCut).length
+                          return (
+                            <div key={sec.id} className="card border border-gray-200">
+                              <p className="font-semibold text-sm mb-3">📂 {sec.nombre} <span className="text-gray-400 font-normal text-xs">({fichasSec.length} platos)</span></p>
+                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs mb-3">
+                                <div className="bg-symbio-beige rounded-lg p-2 text-center"><p className="text-gray-500">Coste medio</p><p className="font-bold text-green-700">{avgCost.toFixed(2)}€</p></div>
+                                <div className="bg-symbio-beige rounded-lg p-2 text-center"><p className="text-gray-500">PVP medio</p><p className="font-bold text-symbio-red">{avgPvp.toFixed(2)}€</p></div>
+                                <div className="bg-symbio-beige rounded-lg p-2 text-center"><p className="text-gray-500">Ratio medio</p><p className="font-bold">{avgRatio.toFixed(1)}%</p></div>
+                                <div className="bg-symbio-beige rounded-lg p-2 text-center"><p className="text-gray-500">Margen medio</p><p className="font-bold text-blue-700">{(avgPvp - avgCost).toFixed(2)}€</p></div>
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                                <div className="bg-gray-50 rounded-lg p-3">
+                                  <p className="font-semibold mb-2">Dispersión de precios</p>
+                                  <div className="space-y-1">
+                                    <div className="flex justify-between"><span className="text-gray-500">Precio más bajo</span><span>{minP.toFixed(2)}€</span></div>
+                                    <div className="flex justify-between"><span className="text-gray-500">Precio más alto</span><span>{maxP.toFixed(2)}€</span></div>
+                                    <div className="flex justify-between"><span className="text-gray-500">Coeficiente</span>
+                                      <span className={`font-bold ${disp>3.5?'text-red-600':disp>2.5?'text-amber-500':'text-green-600'}`}>
+                                        {disp.toFixed(2)}{disp>3.5?' ⚠️ Muy alta':disp>2.5?' ⚠️ Alta':' ✓'}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="bg-gray-50 rounded-lg p-3">
+                                  <p className="font-semibold mb-2">Gama de precios</p>
+                                  <div className="space-y-1">
+                                    <div className="flex justify-between items-center"><span className="text-gray-500">Gama baja (≤{lowCut.toFixed(2)}€)</span><span className="badge-blue">{low} platos</span></div>
+                                    <div className="flex justify-between items-center"><span className="text-gray-500">Gama media</span><span className="badge-green">{mid} platos</span></div>
+                                    <div className="flex justify-between items-center"><span className="text-gray-500">Gama alta (≥{highCut.toFixed(2)}€)</span><span className="badge-yellow">{high} platos</span></div>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
                     </>)}
                     <div className="flex justify-end pt-4 border-t"><button type="button" onClick={() => setModal(null)} className="btn-secondary">Cerrar</button></div>
                   </div>
@@ -603,15 +981,71 @@ export default function CartasPage() {
 
                         {/* Tabla de platos */}
                         <div>
-                          <p className="font-semibold text-xs text-gray-600 mb-2 uppercase tracking-wide">Ventas por plato</p>
+                          <div className="flex items-center justify-between mb-2">
+                            <p className="font-semibold text-xs text-gray-600 uppercase tracking-wide">Ventas por plato</p>
+                            <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-600">
+                              <input type="checkbox" checked={groupByPartida} onChange={e => setGroupByPartida(e.target.checked)} className="w-3.5 h-3.5 accent-symbio-red" />
+                              <span>BCG por sección <span className="text-gray-400">(recomendado si &gt;15 platos)</span></span>
+                            </label>
+                          </div>
                           <div className="table-container">
                             <table className="table text-xs">
                               <thead><tr><th>Plato</th><th style={{width:80}}>Uds. vendidas</th><th style={{width:80}}>PVP s/IVA (€)</th><th style={{width:80}}>Coste/pers (€)</th><th style={{width:80}}>Margen (€)</th><th style={{width:70}}>Popular. %</th><th style={{width:110}}>Clasificación (auto)</th></tr></thead>
                               <tbody>
                                 {(() => {
                                   const totalUds = revisionData.platos.reduce((s,p) => s + (parseFloat(p.udsVendidas)||0), 0)
-                                  const avgMargenAuto = revisionData.platos.length > 0 ? revisionData.platos.reduce((s,p) => s + (parseFloat(p.pvpSinIva)||0) - (parseFloat(p.foodCost)||0), 0) / revisionData.platos.length : 0
-                                  const avgPopAuto = revisionData.platos.length > 0 ? 100 / revisionData.platos.length : 0
+                                  // Agrupar por partida si está activado
+                                  const partidas = groupByPartida ? [...new Set(revisionData.platos.map(p => p.seccionName || p.partidaName || 'Sin sección'))] : null
+                                  const rows = []
+                                  const renderPlatos = (platosArr, udsRef) => {
+                                    const nGrupo = platosArr.length
+                                    const avgMargenAuto = nGrupo > 0 ? platosArr.reduce((s,p) => s + (parseFloat(p.pvpSinIva)||0) - (parseFloat(p.foodCost)||0), 0) / nGrupo : 0
+                                    const avgPopAuto = nGrupo > 0 ? 0.70 * (100 / nGrupo) : 0
+                                    return platosArr.map((p, idx) => {
+                                      const uds = parseFloat(p.udsVendidas)||0
+                                      const pvp = parseFloat(p.pvpSinIva)||0
+                                      const fc = parseFloat(p.foodCost)||0
+                                      const margen = pvp - fc
+                                      const popular = udsRef > 0 ? (uds/udsRef*100) : 0
+                                      const altaPop = popular >= avgPopAuto
+                                      const altoMargen = margen >= avgMargenAuto
+                                      let clsAuto = '—'
+                                      if (uds === 0) { clsAuto = '🐕 PERRO' }
+                                      else {
+                                        if (altaPop && altoMargen) clsAuto = '⭐ ESTRELLA'
+                                        else if (altaPop && !altoMargen) clsAuto = '🐄 VACA'
+                                        else if (!altaPop && altoMargen) clsAuto = '🧩 PUZZLE'
+                                        else clsAuto = '🐕 PERRO'
+                                      }
+                                      const clsColor = {'⭐ ESTRELLA':'text-green-700 bg-green-50','🐄 VACA':'text-yellow-700 bg-yellow-50','🐕 PERRO':'text-red-700 bg-red-50','🧩 PUZZLE':'text-blue-700 bg-blue-50'}[clsAuto] || 'text-gray-500'
+                                      const globalIdx = revisionData.platos.indexOf(p)
+                                      return (
+                                        <tr key={globalIdx}>
+                                          <td className="font-medium">{p.nombrePlato}</td>
+                                          <td><input type="number" min="0" value={p.udsVendidas} onChange={e => setRevisionData(prev => ({...prev, platos: prev.platos.map((pl,i) => i===globalIdx ? {...pl, udsVendidas: e.target.value} : pl)}))} className="input-field text-xs py-1 px-2 w-full" placeholder="0" /></td>
+                                          <td><input type="number" step="0.01" value={p.pvpSinIva} onChange={e => setRevisionData(prev => ({...prev, platos: prev.platos.map((pl,i) => i===globalIdx ? {...pl, pvpSinIva: e.target.value} : pl)}))} className="input-field text-xs py-1 px-2 w-full" /></td>
+                                          <td><input type="number" step="0.01" value={p.foodCost} onChange={e => setRevisionData(prev => ({...prev, platos: prev.platos.map((pl,i) => i===globalIdx ? {...pl, foodCost: e.target.value} : pl)}))} className="input-field text-xs py-1 px-2 w-full" /></td>
+                                          <td className={`text-right font-semibold ${margen>=0?'text-green-700':'text-red-600'}`}>{margen.toFixed(2)}€</td>
+                                          <td className="text-center">{popular.toFixed(1)}%</td>
+                                          <td><span className={`px-1.5 py-0.5 rounded text-xs font-semibold ${clsColor}`}>{clsAuto}</span></td>
+                                        </tr>
+                                      )
+                                    })
+                                  }
+                                  if (groupByPartida && partidas) {
+                                    return partidas.map(partida => {
+                                      const grupo = revisionData.platos.filter(p => (p.seccionName || p.partidaName || 'Sin sección') === partida)
+                                      const udsGrupo = grupo.reduce((s,p) => s + (parseFloat(p.udsVendidas)||0), 0)
+                                      return [
+                                        <tr key={`h-${partida}`} className="bg-symbio-beige"><td colSpan={7} className="font-bold text-xs text-symbio-black py-1.5 px-3">📂 {partida} <span className="text-gray-400 font-normal">({grupo.length} platos)</span></td></tr>,
+                                        ...renderPlatos(grupo, udsGrupo)
+                                      ]
+                                    })
+                                  }
+                                  // Vista global
+                                  const nTotal = revisionData.platos.length
+                                  const avgPopAuto = nTotal > 0 ? 0.70 * (100 / nTotal) : 0
+                                  const avgMargenAuto = nTotal > 0 ? revisionData.platos.reduce((s,p) => s + (parseFloat(p.pvpSinIva)||0) - (parseFloat(p.foodCost)||0), 0) / nTotal : 0
                                   return revisionData.platos.map((p, idx) => {
                                     const uds = parseFloat(p.udsVendidas)||0
                                     const pvp = parseFloat(p.pvpSinIva)||0
@@ -622,7 +1056,9 @@ export default function CartasPage() {
                                     const altaPop = popular >= avgPopAuto
                                     const altoMargen = margen >= avgMargenAuto
                                     let clsAuto = '—'
-                                    if (uds > 0) {
+                                    if (uds === 0) {
+                                      clsAuto = '🐕 PERRO'
+                                    } else {
                                       if (altaPop && altoMargen) clsAuto = '⭐ ESTRELLA'
                                       else if (altaPop && !altoMargen) clsAuto = '🐄 VACA'
                                       else if (!altaPop && altoMargen) clsAuto = '🧩 PUZZLE'
@@ -789,8 +1225,49 @@ export default function CartasPage() {
 
                               {/* Tabla de platos — colapsable */}
                               {platosRev.length > 0 && (
-                                <RevisionPlatosToggle platosRev={platosRev} totalUdsRev={totalUdsRev} />
+                                <RevisionPlatosToggle platosRev={platosRev} totalUdsRev={totalUdsRev} groupBySec={secciones.length > 0} secciones={secciones} />
                               )}
+                              {/* Resumen BCG por sección */}
+                              {secciones.length > 0 && platosRev.length > 0 && (() => {
+                                const seccionesConPlatos = secciones.map(s => ({
+                                  nombre: s.nombre,
+                                  platos: platosRev.filter(p => p.seccion_id === s.id)
+                                })).filter(s => s.platos.length > 0)
+                                const sinSec = platosRev.filter(p => !p.seccion_id || !secciones.find(s => s.id === p.seccion_id))
+                                if (seccionesConPlatos.length === 0) return null
+                                return (
+                                  <div className="mt-3">
+                                    <p className="text-xs font-bold text-gray-600 uppercase tracking-wide mb-2">BCG por sección</p>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                      {[...seccionesConPlatos, ...(sinSec.length > 0 ? [{nombre: 'Sin sección', platos: sinSec}] : [])].map((sec, si) => {
+                                        const udsGrupo = sec.platos.reduce((s,p) => s + (parseFloat(p.uds_vendidas)||0), 0)
+                                        const avgMGrupo = sec.platos.length > 0 ? sec.platos.reduce((s,p) => s + (parseFloat(p.pvp_sin_iva)||0) - (parseFloat(p.food_cost)||0), 0) / sec.platos.length : 0
+                                        const nE = sec.platos.filter(p=>p.clasificacion==='ESTRELLA').length
+                                        const nV = sec.platos.filter(p=>p.clasificacion==='VACA').length
+                                        const nPe = sec.platos.filter(p=>p.clasificacion==='PERRO').length
+                                        const nPu = sec.platos.filter(p=>p.clasificacion==='PUZZLE').length
+                                        const facSec = sec.platos.reduce((s,p) => s + (parseFloat(p.uds_vendidas)||0)*(parseFloat(p.pvp_sin_iva)||0), 0)
+                                        return (
+                                          <div key={si} className="bg-gray-50 rounded-xl p-3 text-xs">
+                                            <p className="font-semibold text-gray-700 mb-2">📂 {sec.nombre} <span className="text-gray-400 font-normal">({sec.platos.length} platos)</span></p>
+                                            <div className="grid grid-cols-2 gap-1 mb-2">
+                                              <div className="flex justify-between"><span className="text-gray-500">Uds. vendidas</span><span className="font-semibold">{udsGrupo}</span></div>
+                                              <div className="flex justify-between"><span className="text-gray-500">Facturación</span><span className="font-semibold">{facSec.toFixed(2)}€</span></div>
+                                              <div className="flex justify-between"><span className="text-gray-500">Margen medio</span><span className="font-semibold text-green-700">{avgMGrupo.toFixed(2)}€</span></div>
+                                            </div>
+                                            <div className="flex gap-1 flex-wrap">
+                                              {nE>0 && <span className="px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-semibold">⭐ {nE}</span>}
+                                              {nV>0 && <span className="px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 font-semibold">🐄 {nV}</span>}
+                                              {nPu>0 && <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-semibold">🧩 {nPu}</span>}
+                                              {nPe>0 && <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-semibold">🐕 {nPe}</span>}
+                                            </div>
+                                          </div>
+                                        )
+                                      })}
+                                    </div>
+                                  </div>
+                                )
+                              })()}
 
                               {/* Gráfico clasificación + Estudio Calidad/Precio + Consumos */}
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
